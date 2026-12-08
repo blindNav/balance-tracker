@@ -1,0 +1,127 @@
+package app.balancetracker.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.balancetracker.ui.formatEpochDay
+import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.parseAmount
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+        },
+        actions = { actions() },
+    )
+}
+
+@Composable
+fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = container),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+/** Amount + date form for the initial balance (onboarding and settings). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InitialBalanceForm(
+    initialAmount: Long?,
+    initialEpochDay: Long,
+    saveLabel: String,
+    onSave: (amount: Long, epochDay: Long) -> Unit,
+) {
+    var text by remember(initialAmount) { mutableStateOf(initialAmount?.toString() ?: "") }
+    var epochDay by remember(initialEpochDay) { mutableLongStateOf(initialEpochDay) }
+    var showPicker by remember { mutableStateOf(false) }
+    val amount = parseAmount(text)
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { v -> text = v.filter(Char::isDigit).take(15) },
+        label = { Text("Current balance (VND)") },
+        supportingText = { Text(amount?.let(::formatVnd) ?: "Enter the balance shown in your bank app") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row {
+        OutlinedButton(onClick = { showPicker = true }) { Text("Counting from ${formatEpochDay(epochDay)}") }
+        Spacer(Modifier.width(8.dp))
+        Button(enabled = amount != null, onClick = { amount?.let { onSave(it, epochDay) } }) { Text(saveLabel) }
+    }
+    Text(
+        "Transactions before this date are not counted.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
+    if (showPicker) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = LocalDate.ofEpochDay(epochDay).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        epochDay = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay()
+                    }
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
+    }
+}

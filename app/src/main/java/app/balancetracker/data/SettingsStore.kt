@@ -1,0 +1,80 @@
+package app.balancetracker.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import java.time.ZoneId
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+data class AppSettings(
+    val currency: String = "VND",
+    val initialBalance: Long? = null,
+    /** Epoch day; transactions before this day are not counted. */
+    val initialBalanceEpochDay: Long = LocalDate.now().toEpochDay(),
+    val onboardingDone: Boolean = false,
+    /** content:// URI of the backup file the user picked (e.g. in Google Drive); null = not set. */
+    val backupUri: String? = null,
+    val lastBackupMillis: Long? = null,
+    /** Write the backup file again a few seconds after each change. */
+    val autoBackup: Boolean = false,
+) {
+    val initialBalanceStartMillis: Long
+        get() = LocalDate.ofEpochDay(initialBalanceEpochDay)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+}
+
+class SettingsStore(private val context: Context) {
+
+    private object Keys {
+        val currency = stringPreferencesKey("currency")
+        val initialBalance = longPreferencesKey("initial_balance")
+        val initialBalanceDay = longPreferencesKey("initial_balance_epoch_day")
+        val onboardingDone = booleanPreferencesKey("onboarding_done")
+        val backupUri = stringPreferencesKey("backup_uri")
+        val lastBackup = longPreferencesKey("last_backup_millis")
+        val autoBackup = booleanPreferencesKey("auto_backup")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+        val d = AppSettings()
+        AppSettings(
+            currency = p[Keys.currency] ?: d.currency,
+            initialBalance = p[Keys.initialBalance],
+            initialBalanceEpochDay = p[Keys.initialBalanceDay] ?: d.initialBalanceEpochDay,
+            onboardingDone = p[Keys.onboardingDone] ?: false,
+            backupUri = p[Keys.backupUri],
+            lastBackupMillis = p[Keys.lastBackup],
+            autoBackup = p[Keys.autoBackup] ?: false,
+        )
+    }
+
+    suspend fun setInitialBalance(amount: Long, epochDay: Long) = context.dataStore.edit {
+        it[Keys.initialBalance] = amount
+        it[Keys.initialBalanceDay] = epochDay
+    }
+
+    suspend fun setOnboardingDone() = context.dataStore.edit { it[Keys.onboardingDone] = true }
+
+    suspend fun setBackupUri(uri: String) = context.dataStore.edit { it[Keys.backupUri] = uri }
+
+    suspend fun setLastBackup(millis: Long) = context.dataStore.edit { it[Keys.lastBackup] = millis }
+
+    suspend fun setAutoBackup(enabled: Boolean) = context.dataStore.edit { it[Keys.autoBackup] = enabled }
+
+    /** Restore: settings from a backup file. */
+    suspend fun restore(currency: String, initialBalance: Long?, epochDay: Long) = context.dataStore.edit {
+        it[Keys.currency] = currency
+        if (initialBalance != null) it[Keys.initialBalance] = initialBalance else it.remove(Keys.initialBalance)
+        it[Keys.initialBalanceDay] = epochDay
+        it[Keys.onboardingDone] = true
+    }
+}

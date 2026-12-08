@@ -1,0 +1,92 @@
+package app.balancetracker.data.backup
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.room.withTransaction
+import app.balancetracker.data.SettingsStore
+import app.balancetracker.data.db.AppDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.FileNotFoundException
+
+/**
+ * Backup to a file the user picks with the system file picker (Storage Access Framework).
+ * Picking a place in Google Drive makes the Drive app upload the file — this app needs no
+ * internet permission and no Google sign-in.
+ */
+class BackupRepository(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val settings: SettingsStore,
+    private val appVersion: String,
+) {
+    private val mutex = Mutex()
+
+    /** Keep access to the picked file across restarts so "Back up now" can rewrite it. */
+    fun rememberAccess(uri: Uri): Boolean = try {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+        true
+    } catch (_: SecurityException) {
+        false // provider does not offer lasting access; the file is still written this time
+    }
+
+    suspend fun snapshot(): BackupData = withContext(Dispatchers.IO) {
+        val s = settings.settings.first()
+        db.withTransaction {
+            BackupData(
+                exportedAt = System.currentTimeMillis(),
+                appVersion = appVersion,
+                currency = s.currency,
+                initialBalance = s.initialBalance,
+                initialBalanceEpochDay = s.initialBalanceEpochDay,
+                categories = db.categoryDao().getAll(),
+                transactions = db.txnDao().getAll(),
+            )
+        }
+    }
+
+    /** Overwrites [uri] with a fresh backup. Throws if the file can no longer be written. */
+    suspend fun backupTo(uri: Uri): BackupData = mutex.withLock {
+        val data = snapshot()
+        val bytes = BackupCodec.encode(data).toByteArray(Charsets.UTF_8)
+        withContext(Dispatchers.IO) {
+            val out = try {
+                context.contentResolver.openOutputStream(uri, "wt")
+            } catch (_: IllegalArgumentException) {
+                // some providers do not support "truncate"; trailing old bytes are ignored on restore
+                context.contentResolver.openOutputStream(uri, "w")
+            } catch (_: UnsupportedOperationException) {
+                context.contentResolver.openOutputStream(uri, "w")
+            } ?: throw FileNotFoundException("Cannot open $uri")
+            out.use { it.write(bytes) }
+        }
+        settings.setLastBackup(data.exportedAt)
+        data
+    }
+
+    suspend fun read(uri: Uri): BackupData = withContext(Dispatchers.IO) {
+        val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            ?: throw FileNotFoundException("Cannot open $uri")
+        BackupCodec.decode(text)
+    }
+
+    /** Replaces ALL data in the app with [data]. */
+    suspend fun restore(data: BackupData) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                db.txnDao().deleteAll()
+                db.categoryDao().deleteAll()
+                db.categoryDao().insertAllKeepIds(data.categories)
+                db.txnDao().insertAll(data.transactions)
+            }
+        }
+        settings.restore(data.currency, data.initialBalance, data.initialBalanceEpochDay)
+    }
+}

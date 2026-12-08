@@ -1,0 +1,255 @@
+package app.balancetracker.ui.stats
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.data.db.Category
+import app.balancetracker.data.stats.DayRow
+import app.balancetracker.data.stats.MonthSummary
+import app.balancetracker.ui.StatsViewModel
+import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.components.SectionCard
+import app.balancetracker.ui.formatEpochDay
+import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.home.MoneyLine
+import app.balancetracker.ui.home.TxnRow
+import app.balancetracker.ui.home.tabContentPadding
+import app.balancetracker.ui.theme.ExpenseColor
+import app.balancetracker.ui.theme.IncomeColor
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val dayFmt = DateTimeFormatter.ofPattern("EEE dd/MM", Locale.ENGLISH)
+
+/** Month sheet: header (Excel row 4), category totals (row 40), daily rows with running balance. */
+@Composable
+fun MonthTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
+    val vm = appViewModel { StatsViewModel(it) }
+    val month by vm.selectedMonth.collectAsStateWithLifecycle()
+    val state by vm.month.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val startDay by vm.startEpochDay.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = tabContentPadding(padding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            PeriodPicker(
+                label = monthFmt.format(month),
+                onPrev = { vm.setMonth(month.minusMonths(1)) },
+                onNext = { vm.setMonth(month.plusMonths(1)) },
+            )
+        }
+        val s = state.summary
+        when {
+            !state.loaded -> item { Loading() }
+            s == null -> item { BeforeStart(startDay) }
+            else -> monthContent(s, categories, onOpenTxn)
+        }
+    }
+}
+
+private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Category>, onOpenTxn: (Long) -> Unit) {
+    item {
+        SectionCard("Summary") {
+            MoneyLine("Opening balance", s.opening, MaterialTheme.colorScheme.onSurface)
+            MoneyLine("Income", s.income, IncomeColor)
+            MoneyLine("Spending", s.spending, ExpenseColor)
+            MoneyLine("Income less spending", s.net, MaterialTheme.colorScheme.onSurface)
+            HorizontalDivider()
+            MoneyLine("Remaining balance", s.closing, MaterialTheme.colorScheme.primary)
+        }
+    }
+    item { CategoryBreakdown("Spending by category", s.spendingByCategory, s.spending, categories, ExpenseColor) }
+    if (s.incomeByCategory.isNotEmpty()) {
+        item { CategoryBreakdown("Income by category", s.incomeByCategory, s.income, categories, IncomeColor) }
+    }
+    item { Text("Daily", style = MaterialTheme.typography.titleMedium) }
+    if (s.days.isEmpty()) item { Text("No transactions this month.") }
+    items(s.days, key = { it.date.toEpochDay() }) { day -> DayItem(day, categories, onOpenTxn) }
+}
+
+@Composable
+private fun DayItem(day: DayRow, categories: Map<Long, Category>, onOpenTxn: (Long) -> Unit) {
+    var open by rememberSaveable(day.date.toEpochDay()) { mutableStateOf(false) }
+    Column {
+        ListItem(
+            modifier = Modifier.clickable { open = !open },
+            supportingContent = {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (day.income > 0) Text("+" + formatVnd(day.income), color = IncomeColor)
+                    if (day.spending > 0) Text("-" + formatVnd(day.spending), color = ExpenseColor)
+                }
+            },
+            trailingContent = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatVnd(day.balance), fontWeight = FontWeight.SemiBold)
+                    Text("balance", style = MaterialTheme.typography.labelSmall)
+                }
+            },
+        ) { Text(dayFmt.format(day.date) + "  ·  ${day.transactions.size} item" + if (day.transactions.size > 1) "s" else "") }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(start = 16.dp)) {
+                day.transactions.forEach { t ->
+                    TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) })
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+}
+
+/** Summary sheet: year totals, 12 months, spending by category for the year. */
+@Composable
+fun YearTab(padding: PaddingValues, onOpenMonth: (YearMonth) -> Unit) {
+    val vm = appViewModel { StatsViewModel(it) }
+    val year by vm.selectedYear.collectAsStateWithLifecycle()
+    val state by vm.year.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val startDay by vm.startEpochDay.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = tabContentPadding(padding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { PeriodPicker(year.toString(), onPrev = { vm.setYear(year - 1) }, onNext = { vm.setYear(year + 1) }) }
+        val y = state.summary
+        when {
+            !state.loaded -> item { Loading() }
+            y == null || y.opening == null -> item { BeforeStart(startDay) }
+            else -> {
+                item {
+                    SectionCard("Year $year") {
+                        MoneyLine("Opening balance", y.opening!!, MaterialTheme.colorScheme.onSurface)
+                        MoneyLine("Total income", y.income, IncomeColor)
+                        MoneyLine("Total spending", y.spending, ExpenseColor)
+                        MoneyLine("Income less spending", y.net, MaterialTheme.colorScheme.onSurface)
+                        HorizontalDivider()
+                        MoneyLine("Closing balance", y.closing!!, MaterialTheme.colorScheme.primary)
+                    }
+                }
+                item { Text("Months", style = MaterialTheme.typography.titleMedium) }
+                items(y.months.filterNotNull(), key = { it.month.monthValue }) { m ->
+                    ListItem(
+                        modifier = Modifier.clickable { onOpenMonth(m.month) },
+                        supportingContent = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("+" + formatVnd(m.income), color = IncomeColor)
+                                Text("-" + formatVnd(m.spending), color = ExpenseColor)
+                            }
+                        },
+                        trailingContent = {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(formatVnd(m.closing), fontWeight = FontWeight.SemiBold)
+                                Text("closing", style = MaterialTheme.typography.labelSmall)
+                            }
+                        },
+                    ) { Text(monthFmt.format(m.month)) }
+                    HorizontalDivider()
+                }
+                item { CategoryBreakdown("Spending by category", y.spendingByCategory, y.spending, categories, ExpenseColor) }
+                if (y.incomeByCategory.isNotEmpty()) {
+                    item { CategoryBreakdown("Income by category", y.incomeByCategory, y.income, categories, IncomeColor) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryBreakdown(
+    title: String,
+    totals: Map<Long?, Long>,
+    sum: Long,
+    categories: Map<Long, Category>,
+    barColor: Color,
+) {
+    SectionCard(title) {
+        if (totals.isEmpty()) {
+            Text("Nothing yet.")
+            return@SectionCard
+        }
+        totals.entries.sortedByDescending { it.value }.forEach { (id, total) ->
+            val c = id?.let(categories::get)
+            val share = if (sum > 0) total.toFloat() / sum else 0f
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).background(c?.let { Color(it.color) } ?: Color.Gray, CircleShape))
+                    Text(c?.name ?: "No category", Modifier.weight(1f).padding(start = 8.dp))
+                    Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                    Text(formatVnd(total), Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
+                }
+                LinearProgressIndicator(
+                    progress = { share },
+                    color = c?.let { Color(it.color) } ?: barColor,
+                    drawStopIndicator = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodPicker(label: String, onPrev: () -> Unit, onNext: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous") }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        IconButton(onClick = onNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next") }
+    }
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+@Composable
+private fun BeforeStart(startEpochDay: Long?) {
+    Text(
+        "Before your starting date" + (startEpochDay?.let { " (${formatEpochDay(it)})" } ?: "") +
+            ". Nothing is counted for this period.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
