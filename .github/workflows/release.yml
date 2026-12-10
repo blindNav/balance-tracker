@@ -65,13 +65,20 @@ jobs:
       - name: Check signing certificate
         run: |
           expected=$(tr -d ' \n' < .github/signing-cert-sha256.txt)
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          actual=$("$bt/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          # The build-tools version install-sdk.sh installs; the runner also has others preinstalled.
+          apksigner="$ANDROID_HOME/build-tools/36.1.0/apksigner"
+          out=$("$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk 2>&1) || {
+            echo "$out"
+            echo "::error::apksigner could not verify the release APK"
+            exit 1
+          }
+          actual=$(printf '%s\n' "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
           if [ "$actual" != "$expected" ]; then
-            echo "::error::APK signed with $actual, expected $expected"
+            echo "$out"
+            echo "::error::APK signed with '${actual:-nothing}', expected $expected"
             exit 1
           fi
+          echo "Signed with the expected certificate: $actual"
 
       - name: Create GitHub release
         env:
