@@ -18,8 +18,8 @@ android {
         applicationId = "app.balancetracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.5.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -90,6 +90,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(libs.kotlinx.coroutines.test)
 
     constraints {
         // Room brings 1.7.3, room-testing (device tests) 1.8.1: one version for the app and its test APK.

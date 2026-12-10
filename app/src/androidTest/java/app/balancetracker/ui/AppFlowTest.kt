@@ -1,7 +1,9 @@
 package app.balancetracker.ui
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -14,18 +16,24 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.appContainer
 import app.balancetracker.data.SeedCategories
+import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.TxType
+import app.balancetracker.data.recurring.monthIndex
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.YearMonth
 
 /**
  * The main path through the app, from a fresh install: onboarding, add spending, set a budget,
@@ -39,15 +47,18 @@ class AppFlowTest {
     val rule = createEmptyComposeRule()
     private var scenario: ActivityScenario<MainActivity>? = null
 
+    private val container get() = InstrumentationRegistry.getInstrumentation().targetContext.appContainer
+
     @Before
     fun freshInstall() {
         assumeTrue("Wipes app data: emulator only", Build.FINGERPRINT.contains("generic") || Build.HARDWARE.contains("ranchu"))
-        val c = InstrumentationRegistry.getInstrumentation().targetContext.appContainer
+        val c = container
         runBlocking {
             c.db.clearAllTables()
             c.db.categoryDao().insertAll(SeedCategories.all)
             c.settingsStore.clearAll()
         }
+        c.lastDeleted.value = null
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
@@ -74,8 +85,8 @@ class AppFlowTest {
         }
     }
 
-    @Test
-    fun onboarding_add_budget_history() = logScreenOnFailure {
+    /** Onboarding with 5.000.000 ₫, then one 45.000 ₫ "Food" transaction. Ends on Home. */
+    private fun setUpWithOneFoodTransaction() {
         waitFor("Set up Balance Tracker")
         field("Current balance (VND)").performTextInput("5000000")
         click("Save")
@@ -90,6 +101,11 @@ class AppFlowTest {
         click("Food")
         click("Save")
         waitFor("4.955.000 ₫")
+    }
+
+    @Test
+    fun onboarding_add_budget_history() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
 
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.onNodeWithText("Categories and budgets →").performScrollTo().performClick()
@@ -107,5 +123,61 @@ class AppFlowTest {
         field("Search note, category or amount").performTextInput("45.000")
         waitFor("1 transaction")
         rule.onNodeWithText("-45.000 ₫").assertExists()
+    }
+
+    /**
+     * An entry whose category was archived later can still be edited and saved as it is,
+     * and a deleted entry comes back with "Undo".
+     */
+    @Test
+    fun edit_entry_of_archived_category_then_delete_and_undo() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
+        runBlocking {
+            val dao = container.db.categoryDao()
+            dao.update(dao.getAll().first { it.name == "Food" }.copy(archived = true))
+        }
+
+        click("History")
+        waitFor("1 transaction")
+        click("-45.000 ₫") // the row
+        waitFor("Edit transaction")
+        waitFor("Food (archived)") // still offered, and still selected:
+        rule.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+        field("Note (optional)").performTextInput("pho")
+        click("Save")
+        waitFor("1 transaction") // back in History
+        rule.onNodeWithText("pho").assertExists()
+
+        click("-45.000 ₫")
+        waitFor("Edit transaction")
+        rule.onNodeWithContentDescription("Delete").performClick()
+        waitFor("Delete this transaction?")
+        click("Delete")
+        waitFor("Transaction deleted")
+        waitFor("0 transactions")
+        click("Undo")
+        waitFor("1 transaction")
+        rule.onNodeWithText("pho").assertExists()
+        click("Home")
+        waitFor("4.955.000 ₫")
+    }
+
+    /** The process can stay alive for days: a repeating transaction that became due is added on return. */
+    @Test
+    fun repeating_transaction_is_added_when_the_app_comes_back_to_the_foreground() {
+        fun notes() = runBlocking { container.db.txnDao().getAll() }.map { it.note }
+        scenario!!.moveToState(Lifecycle.State.CREATED) // in the background, still running
+        runBlocking {
+            container.db.recurringDao().insert(
+                // day 1 of this month: due on any day the test runs
+                Recurring(amount = 10_000_000, type = TxType.INCOME, categoryId = null, note = "Salary", dayOfMonth = 1, startMonth = YearMonth.now().monthIndex()),
+            )
+        }
+        assertEquals(emptyList<String?>(), notes())
+
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        while (notes().isEmpty() && SystemClock.uptimeMillis() < deadline) Thread.sleep(50)
+        assertEquals(listOf<String?>("Salary"), notes())
     }
 }

@@ -40,6 +40,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        appContainer.onForeground()
+    }
 }
 
 object Routes {

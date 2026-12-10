@@ -5,7 +5,12 @@ import android.app.Application
 import android.content.Context
 import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.SettingsStore
+import app.balancetracker.data.Today
+import app.balancetracker.data.backup.BackupCodec
 import app.balancetracker.data.backup.BackupRepository
+import app.balancetracker.data.db.Txn
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
 import app.balancetracker.data.export.ExportRepository
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.update.UpdateChecker
@@ -39,6 +44,12 @@ class AppContainer(private val context: Context) {
     val export = ExportRepository(context.applicationContext, db, settingsStore)
 
     val updateChecker = UpdateChecker(appVersion)
+
+    /** Today's date for every screen; see [onForeground]. */
+    val today = Today()
+
+    /** The transaction deleted last, until its "Undo" message has been shown; null = nothing to undo. */
+    val lastDeleted = MutableStateFlow<Txn?>(null)
 
     /** Result of the last update check in this app session; null = not checked yet. */
     val updateResult = MutableStateFlow<UpdateResult?>(null)
@@ -86,6 +97,31 @@ class AppContainer(private val context: Context) {
 
     fun applyRecurring() = appScope.launch(Dispatchers.IO) { applyRecurringNow() }
 
+    /**
+     * The app came (back) to the foreground. The process may have been alive since yesterday:
+     * move "today" forward and add repeating transactions that became due meanwhile.
+     */
+    fun onForeground() {
+        today.refresh()
+        applyRecurring()
+    }
+
+    /** Deletes [txn] and keeps it for [undoDelete]. */
+    suspend fun deleteWithUndo(txn: Txn) {
+        db.txnDao().delete(txn)
+        lastDeleted.value = txn
+    }
+
+    /** Puts a deleted transaction back, with its old id. Does nothing if it is no longer the last one deleted. */
+    fun undoDelete(txn: Txn) {
+        if (lastDeleted.compareAndSet(txn, null)) appScope.launch(Dispatchers.IO) { db.txnDao().insert(txn) }
+    }
+
+    /** The "Undo" message for [txn] went away unused. */
+    fun forgetDeleted(txn: Txn) {
+        lastDeleted.compareAndSet(txn, null)
+    }
+
     /** Manual check (Settings button). */
     fun checkForUpdates() = appScope.launch { runCheck() }
 
@@ -110,7 +146,10 @@ class AppContainer(private val context: Context) {
         }
     }
 
-    /** While the app is running: rewrite the backup file 3 s after the last data change. */
+    /**
+     * While the app is running: rewrite the backup file 3 s after the last change to anything the
+     * file stores (every table in [BackupCodec.TABLES] and the settings in it).
+     */
     @OptIn(FlowPreview::class)
     private fun startAutoBackup() = appScope.launch {
         settingsStore.settings
@@ -118,7 +157,15 @@ class AppContainer(private val context: Context) {
             .distinctUntilChanged()
             .collectLatest { uri ->
                 if (uri == null) return@collectLatest
-                db.invalidationTracker.createFlow("transactions", "categories", emitInitialState = false)
+                val tableChanges = db.invalidationTracker
+                    .createFlow(*BackupCodec.TABLES.toTypedArray(), emitInitialState = false)
+                    .map { }
+                val settingsChanges = settingsStore.settings
+                    .map { Triple(it.currency, it.initialBalance, it.initialBalanceEpochDay) }
+                    .distinctUntilChanged()
+                    .drop(1) // the values at start are not a change
+                    .map { }
+                merge(tableChanges, settingsChanges)
                     .debounce(3_000)
                     .collect {
                         autoBackupError.value = runCatching { backup.backupTo(uri.toUri()) }

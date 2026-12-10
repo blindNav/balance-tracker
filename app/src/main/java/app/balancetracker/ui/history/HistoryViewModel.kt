@@ -6,15 +6,17 @@ import app.balancetracker.AppContainer
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.escapeLike
+import app.balancetracker.data.startMillis
 import app.balancetracker.ui.whileSubscribed
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.ZoneId
@@ -28,10 +30,17 @@ data class HistoryFilter(
     val period: Period = Period.ALL,
 )
 
-data class HistoryResult(val items: List<Txn>, val limited: Boolean) {
-    /** Totals of the shown rows; own transfers (excluded) are not counted. */
-    val spending: Long get() = items.filter { !it.excluded && it.type == TxType.EXPENSE }.sumOf { it.amount }
-    val income: Long get() = items.filter { !it.excluded && it.type == TxType.INCOME }.sumOf { it.amount }
+data class HistoryResult(
+    /** The newest matches, at most [HistoryViewModel.LIMIT]. */
+    val items: List<Txn>,
+    /** How many transactions match, including the ones not in [items]. */
+    val count: Int,
+    /** Totals of every match; own transfers (excluded) are not counted. */
+    val spending: Long,
+    val income: Long,
+) {
+    /** More matches exist than [items] shows. */
+    val limited: Boolean get() = count > items.size
 }
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -42,24 +51,27 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 
     fun update(f: HistoryFilter) { _filter.value = f }
 
-    val result: StateFlow<HistoryResult?> = _filter
-        .debounce(150)
-        .flatMapLatest { f ->
-            val (from, to) = range(f.period)
-            val text = f.text.trim()
-            val digits = text.filter(Char::isDigit).takeIf { it.length >= 2 && text.all { ch -> ch.isDigit() || ch == '.' || ch == ',' } } ?: ""
-            dao.search(if (digits.isNotEmpty()) "" else text, digits, f.type, f.categoryId, from, to, LIMIT + 1)
-                .map { rows -> HistoryResult(rows.take(LIMIT), rows.size > LIMIT) }
+    // The date is an input too: "This month" must move on when the month changes while the app is open.
+    val result: StateFlow<HistoryResult?> = combine(_filter.debounce(150), c.today.date) { f, today -> f to today }
+        .flatMapLatest { (f, today) ->
+            val (from, to) = range(f.period, today)
+            val typed = f.text.trim()
+            val digits = typed.filter(Char::isDigit).takeIf { it.length >= 2 && typed.all { ch -> ch.isDigit() || ch == '.' || ch == ',' } } ?: ""
+            val text = if (digits.isNotEmpty()) "" else escapeLike(typed)
+            combine(
+                dao.search(text, digits, f.type, f.categoryId, from, to, LIMIT),
+                dao.searchTotals(text, digits, f.type, f.categoryId, from, to),
+            ) { rows, all -> HistoryResult(rows, all.rowCount, spending = all.expense, income = all.income) }
         }
         .stateIn(viewModelScope, whileSubscribed, null)
 
     val categories: StateFlow<List<Category>> = c.db.categoryDao().observeAll()
         .stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    private fun range(p: Period): Pair<Long, Long> {
+    private fun range(p: Period, today: LocalDate): Pair<Long, Long> {
         val zone = ZoneId.systemDefault()
-        fun ms(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
-        val month = LocalDate.now().withDayOfMonth(1)
+        fun ms(d: LocalDate) = d.startMillis(zone)
+        val month = today.withDayOfMonth(1)
         return when (p) {
             Period.ALL -> Long.MIN_VALUE to Long.MAX_VALUE
             Period.THIS_MONTH -> ms(month) to ms(month.plusMonths(1))

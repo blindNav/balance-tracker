@@ -24,6 +24,12 @@ data class Category(
     val monthlyBudget: Long? = null,
 )
 
+/**
+ * Categories to offer in a picker: the active ones, plus [keepId] (the category the entry already
+ * has) even when that one is archived.
+ */
+fun List<Category>.selectable(keepId: Long?): List<Category> = filter { !it.archived || it.id == keepId }
+
 @Entity(
     tableName = "transactions",
     indices = [Index("timestamp"), Index("categoryId")],

@@ -22,11 +22,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.appContainer
 import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.parseAmount
@@ -55,6 +62,22 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
         },
         actions = { actions() },
     )
+}
+
+/**
+ * After a transaction was deleted: shows "Transaction deleted · Undo" on the screen the user
+ * returned to. Put it in every screen the edit screen can go back to.
+ * If the user leaves before the message is gone, the next such screen shows it again.
+ */
+@Composable
+fun UndoDeleteEffect(snackbar: SnackbarHostState) {
+    val container = LocalContext.current.appContainer
+    val deleted by container.lastDeleted.collectAsStateWithLifecycle()
+    LaunchedEffect(deleted) {
+        val txn = deleted ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar("Transaction deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) container.undoDelete(txn) else container.forgetDeleted(txn)
+    }
 }
 
 @Composable

@@ -6,8 +6,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.SearchTotals
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.escapeLike
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -45,7 +47,11 @@ class DaoTest {
     fun tearDown() = db.close()
 
     private fun search(text: String = "", digits: String = "", type: TxType? = null, cat: Long? = null) = runBlocking {
-        db.txnDao().search(text, digits, type, cat, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
+        db.txnDao().search(escapeLike(text), digits, type, cat, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
+    }
+
+    private fun totals(text: String = "", type: TxType? = null) = runBlocking {
+        db.txnDao().searchTotals(escapeLike(text), "", type, null, Long.MIN_VALUE, Long.MAX_VALUE).first()
     }
 
     @Test
@@ -62,6 +68,38 @@ class DaoTest {
         assertEquals(listOf(4L, 3L, 2L), search(type = TxType.EXPENSE))
         assertEquals(listOf(3L), search(cat = 4))
         assertEquals(listOf(4L, 3L, 2L, 1L), search())
+    }
+
+    @Test
+    fun search_takes_percent_and_underscore_as_plain_text() {
+        runBlocking {
+            db.txnDao().insertAll(
+                listOf(
+                    Txn(5, 20_000, TxType.EXPENSE, 5_000, 3, note = "sale 50% off"),
+                    Txn(6, 20_000, TxType.EXPENSE, 6_000, 3, note = "room 507"),
+                    Txn(7, 20_000, TxType.EXPENSE, 7_000, 3, note = "a_b"),
+                    Txn(8, 20_000, TxType.EXPENSE, 8_000, 3, note = "axb"),
+                ),
+            )
+        }
+        assertEquals(listOf(5L), search("50%")) // as a wildcard it would also find "room 507"
+        assertEquals(listOf(7L), search("a_b")) // as a wildcard it would also find "axb"
+        assertEquals(listOf(5L), search("%")) // as a wildcard it would find every row
+        assertEquals(1, totals("50%").rowCount)
+    }
+
+    @Test
+    fun search_totals_cover_every_match_not_only_the_listed_rows() {
+        // the list stops at the limit ...
+        val listed = runBlocking {
+            db.txnDao().search("", "", TxType.EXPENSE, null, Long.MIN_VALUE, Long.MAX_VALUE, 2).first().map { it.id }
+        }
+        assertEquals(listOf(4L, 3L), listed)
+        // ... the totals do not. The 145.000 own transfer is a row, but not money.
+        assertEquals(SearchTotals(rowCount = 3, income = 0, expense = 75_000), totals(type = TxType.EXPENSE))
+        assertEquals(SearchTotals(rowCount = 4, income = 10_000_000, expense = 75_000), totals())
+        assertEquals(SearchTotals(rowCount = 2, income = 0, expense = 45_000), totals("food"))
+        assertEquals(SearchTotals(rowCount = 0, income = 0, expense = 0), totals("no such note"))
     }
 
     @Test

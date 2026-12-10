@@ -9,10 +9,10 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.5.0)
+## Features (v0.5.1)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
-  "own transfer — not counted"); "000" button for amounts.
+  "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
 - Tabs: **Home** (balance, today, this month, recent), **Month** (= Excel month sheet + a calendar
   with each day's spending), **Year** (= Excel Summary).
 - **Day view**: balance before / after, spending by category and every transaction of any day.
@@ -109,7 +109,9 @@ end (`--keep` leaves it running).
   Gradle daemon (no separate Kotlin daemon).
 
 Tests: `MigrationTest` (every shipped database version updates without losing data), `DaoTest` (search,
-budgets, category use), `ReminderDeviceTest`, `AppFlowTest` (setup → add → budget warning → History search).
+search totals, budgets, category use), `ReminderDeviceTest`, `HomeViewModelTest` (Home follows the date),
+`AppFlowTest` (setup → add → budget warning → History search; edit in an archived category → delete → undo;
+repeating transaction added on return to the app).
 
 ## Install on the phone
 
@@ -128,6 +130,9 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 | Excel export: every formula recomputes to its cached value; CSV quoting | `ExcelExportTest` |
 | Repeating transactions: month-end clamp, catch-up, no duplicates | `RecurringPlannerTest` |
 | Reminder time (today / tomorrow) | `ReminderTest` |
+| "Today" moves on at midnight and when the app is opened again (fake clock) | `TodayTest` |
+| The backup file and auto backup cover every table of the database schema | `BackupCodecTest` |
+| Category picker keeps an entry's archived category; `%` / `_` in a search are plain text | `DbHelpersTest` |
 | Version compare, GitHub release parsing | `UpdateCheckerTest` |
 
 ## Build notes

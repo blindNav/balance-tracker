@@ -47,6 +47,7 @@ import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.home.MoneyLine
 import app.balancetracker.ui.home.tabContentPadding
+import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
 import java.time.LocalDate
@@ -117,7 +118,7 @@ private fun MonthCalendar(s: MonthSummary, onOpenDay: (LocalDate) -> Unit) {
     val first = s.month.atDay(1)
     val blanks = first.dayOfWeek.value - 1 // Monday first
     val cells = List(blanks) { null } + (1..s.month.lengthOfMonth()).map { s.month.atDay(it) }
-    val today = LocalDate.now()
+    val today = rememberToday()
     SectionCard("Calendar") {
         Row(Modifier.fillMaxWidth()) {
             listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {

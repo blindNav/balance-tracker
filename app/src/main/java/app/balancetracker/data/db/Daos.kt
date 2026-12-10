@@ -60,6 +60,25 @@ data class CategoryTotal(val categoryId: Long?, val total: Long)
 /** Income and spending totals for a time range (excluded rows left out). */
 data class Totals(val income: Long, val expense: Long)
 
+/** A History search as a whole: how many rows match, and their totals (own transfers count as rows, not as money). */
+data class SearchTotals(val rowCount: Int, val income: Long, val expense: Long)
+
+/** The rows a History search matches; shared by [TxnDao.search] and [TxnDao.searchTotals]. */
+private const val SEARCH_FROM_WHERE = """
+        FROM transactions t LEFT JOIN categories c ON c.id = t.categoryId
+        WHERE (:text = '' OR t.note LIKE '%' || :text || '%' ESCAPE '\' OR c.name LIKE '%' || :text || '%' ESCAPE '\')
+          AND (:digits = '' OR CAST(t.amount AS TEXT) LIKE '%' || :digits || '%')
+          AND (:type IS NULL OR t.type = :type)
+          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND t.timestamp >= :fromMillis AND t.timestamp < :toMillis
+"""
+
+/**
+ * Makes [text] plain text inside a `LIKE … ESCAPE '\'` pattern: without it "50%" would match
+ * every note that contains "50", and "_" any single character.
+ */
+fun escapeLike(text: String): String = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 @Dao
 interface TxnDao {
     @Insert
@@ -86,21 +105,11 @@ interface TxnDao {
     fun observeBetween(fromMillis: Long, toMillis: Long): Flow<List<Txn>>
 
     /**
-     * History search. [text] matches note or category name ('' = any); [digits] matches the amount
-     * ('' = ignore); [type] / [categoryId] null = any. Newest first, at most [limit] rows.
+     * History search. [text] matches note or category name ('' = any) and must be passed through
+     * [escapeLike]; [digits] matches the amount ('' = ignore); [type] / [categoryId] null = any.
+     * Newest first, at most [limit] rows.
      */
-    @Query(
-        """
-        SELECT t.* FROM transactions t LEFT JOIN categories c ON c.id = t.categoryId
-        WHERE (:text = '' OR t.note LIKE '%' || :text || '%' OR c.name LIKE '%' || :text || '%')
-          AND (:digits = '' OR CAST(t.amount AS TEXT) LIKE '%' || :digits || '%')
-          AND (:type IS NULL OR t.type = :type)
-          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
-          AND t.timestamp >= :fromMillis AND t.timestamp < :toMillis
-        ORDER BY t.timestamp DESC, t.id DESC
-        LIMIT :limit
-        """,
-    )
+    @Query("SELECT t.* $SEARCH_FROM_WHERE ORDER BY t.timestamp DESC, t.id DESC LIMIT :limit")
     fun search(
         text: String,
         digits: String,
@@ -110,6 +119,24 @@ interface TxnDao {
         toMillis: Long,
         limit: Int,
     ): Flow<List<Txn>>
+
+    /** Count and totals of every row [search] matches with the same arguments, not only the first [search] rows. */
+    @Query(
+        """
+        SELECT COUNT(*) AS rowCount,
+          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.type = 'INCOME' THEN t.amount ELSE 0 END), 0) AS income,
+          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS expense
+        $SEARCH_FROM_WHERE
+        """,
+    )
+    fun searchTotals(
+        text: String,
+        digits: String,
+        type: TxType?,
+        categoryId: Long?,
+        fromMillis: Long,
+        toMillis: Long,
+    ): Flow<SearchTotals>
 
     @Query("SELECT * FROM transactions ORDER BY id")
     suspend fun getAll(): List<Txn>

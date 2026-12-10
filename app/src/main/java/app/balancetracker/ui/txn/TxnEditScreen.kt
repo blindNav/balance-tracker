@@ -170,7 +170,7 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                     FilterChip(
                         selected = c.id == categoryId,
                         onClick = { categoryId = c.id },
-                        label = { Text(c.name) },
+                        label = { Text(if (c.archived) "${c.name} (archived)" else c.name) },
                         leadingIcon = { Box(Modifier.size(10.dp).background(Color(c.color), CircleShape)) },
                     )
                 }
@@ -238,7 +238,7 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this transaction?") },
-            text = { Text("This cannot be undone.") },
+            text = { Text("You can undo this right after deleting.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false

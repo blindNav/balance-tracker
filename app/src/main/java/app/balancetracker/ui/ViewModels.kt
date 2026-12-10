@@ -4,6 +4,7 @@ import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -14,8 +15,13 @@ import android.net.Uri
 import app.balancetracker.data.AppSettings
 import app.balancetracker.data.backup.BackupData
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.CategoryDao
 import app.balancetracker.data.db.Totals
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.TxnDao
+import app.balancetracker.data.db.selectable
+import app.balancetracker.data.startMillis
+import kotlinx.coroutines.flow.distinctUntilChanged
 import app.balancetracker.data.stats.BalanceCalculator
 import app.balancetracker.data.stats.DaySummary
 import app.balancetracker.data.stats.MonthSummary
@@ -30,7 +36,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -43,6 +48,13 @@ import java.time.ZoneId
 inline fun <reified VM : ViewModel> appViewModel(crossinline create: (AppContainer) -> VM): VM {
     val container = LocalContext.current.appContainer
     return viewModel(factory = viewModelFactory { initializer { create(container) } })
+}
+
+/** Today's date; changes at midnight and when the app returns to the foreground. */
+@Composable
+fun rememberToday(): LocalDate {
+    val dates = LocalContext.current.appContainer.today.date
+    return dates.collectAsStateWithLifecycle(initialValue = LocalDate.now()).value
 }
 
 internal val whileSubscribed = SharingStarted.WhileSubscribed(5_000)
@@ -61,55 +73,58 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class HomeViewModel(c: AppContainer) : ViewModel() {
-    private val txnDao = c.db.txnDao()
+class HomeViewModel(
+    private val txnDao: TxnDao,
+    private val categoryDao: CategoryDao,
+    settings: Flow<AppSettings>,
+    /** Today's date. It changes at midnight, so "Today" and "This month" follow the calendar while the app stays open. */
+    dates: Flow<LocalDate>,
+) : ViewModel() {
+    constructor(c: AppContainer) : this(c.db.txnDao(), c.db.categoryDao(), c.settingsStore.settings, c.today.date)
 
     val recent: StateFlow<List<Txn>> = txnDao.observeRecent(200).stateIn(viewModelScope, whileSubscribed, emptyList())
 
     /** Initial balance + every non-excluded transaction since the initial-balance date. */
-    val balance: StateFlow<Long?> = c.settingsStore.settings
-        .filterNotNull()
+    val balance: StateFlow<Long?> = settings
         .flatMapLatest { s -> txnDao.observeNetSince(s.initialBalanceStartMillis).map { net -> s.initialBalance?.plus(net) } }
         .stateIn(viewModelScope, whileSubscribed, null)
 
     /** Income / spending of today. */
-    val today: StateFlow<Totals> = run {
-        val zone = ZoneId.systemDefault()
-        val d = LocalDate.now()
-        txnDao.observeTotals(
-            d.atStartOfDay(zone).toInstant().toEpochMilli(),
-            d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
-        ).stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
-    }
+    val today: StateFlow<Totals> = dates
+        .flatMapLatest { d ->
+            val zone = ZoneId.systemDefault()
+            txnDao.observeTotals(d.startMillis(zone), d.plusDays(1).startMillis(zone))
+        }
+        .stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
+
+    /** First day of the current calendar month. */
+    private val monthStart: Flow<LocalDate> = dates.map { it.withDayOfMonth(1) }.distinctUntilChanged()
 
     /** Income / spending of the current calendar month. */
-    val thisMonth: StateFlow<Totals> = run {
-        val zone = ZoneId.systemDefault()
-        val first = LocalDate.now().withDayOfMonth(1)
-        val from = first.atStartOfDay(zone).toInstant().toEpochMilli()
-        val to = first.plusMonths(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        txnDao.observeTotals(from, to).stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
-    }
+    val thisMonth: StateFlow<Totals> = monthStart
+        .flatMapLatest { first ->
+            val zone = ZoneId.systemDefault()
+            txnDao.observeTotals(first.startMillis(zone), first.plusMonths(1).startMillis(zone))
+        }
+        .stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
 
-    val categories: StateFlow<Map<Long, Category>> = c.db.categoryDao().observeAll()
+    val categories: StateFlow<Map<Long, Category>> = categoryDao.observeAll()
         .map { list -> list.associateBy { it.id } }
         .stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     /** Categories with a monthly budget and what was spent on them this month. */
-    val budgets: StateFlow<List<BudgetStatus>> = run {
-        val zone = ZoneId.systemDefault()
-        val first = LocalDate.now().withDayOfMonth(1)
-        val spent = txnDao.observeSpendingByCategory(
-            first.atStartOfDay(zone).toInstant().toEpochMilli(),
-            first.plusMonths(1).atStartOfDay(zone).toInstant().toEpochMilli(),
-        )
-        combine(c.db.categoryDao().observeAll(), spent) { cats, totals ->
-            val byId = totals.associate { it.categoryId to it.total }
-            cats.filter { !it.archived && it.monthlyBudget != null }
-                .map { BudgetStatus(it, byId[it.id] ?: 0) }
-                .sortedByDescending { it.ratio }
-        }.stateIn(viewModelScope, whileSubscribed, emptyList())
-    }
+    val budgets: StateFlow<List<BudgetStatus>> = monthStart
+        .flatMapLatest { first ->
+            val zone = ZoneId.systemDefault()
+            val spent = txnDao.observeSpendingByCategory(first.startMillis(zone), first.plusMonths(1).startMillis(zone))
+            combine(categoryDao.observeAll(), spent) { cats, totals ->
+                val byId = totals.associate { it.categoryId to it.total }
+                cats.filter { !it.archived && it.monthlyBudget != null }
+                    .map { BudgetStatus(it, byId[it.id] ?: 0) }
+                    .sortedByDescending { it.ratio }
+            }
+        }
+        .stateIn(viewModelScope, whileSubscribed, emptyList())
 }
 
 /** Spending against a category's monthly budget. */
@@ -123,20 +138,26 @@ data class BudgetStatus(val category: Category, val spent: Long) {
 class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : ViewModel() {
     private val dao = c.db.txnDao()
 
-    val categories: StateFlow<List<Category>> = c.db.categoryDao().observeAll()
-        .map { list -> list.filterNot { it.archived } }
-        .stateIn(viewModelScope, whileSubscribed, emptyList())
+    private val _original = MutableStateFlow<Txn?>(null)
 
-    /** null while loading an existing transaction; for a new one it is ready at once. */
+    /** The transaction being edited; null for a new one. */
+    val original: Txn? get() = _original.value
+
+    /**
+     * Categories to pick from: the active ones, plus this transaction's own category when it was
+     * archived later (so an old entry can be edited without moving it to another category).
+     */
+    val categories: StateFlow<List<Category>> = combine(c.db.categoryDao().observeAll(), _original) { list, o ->
+        list.selectable(keepId = o?.categoryId)
+    }.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** false while loading an existing transaction; for a new one it is ready at once. */
     private val _loaded = MutableStateFlow(id == null)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
-    var original: Txn? = null
-        private set
-
     init {
         if (id != null) viewModelScope.launch {
-            original = dao.byId(id)
+            _original.value = dao.byId(id)
             _loaded.value = true
         }
     }
@@ -146,8 +167,9 @@ class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : Vie
         onDone()
     }
 
+    /** The screen the user returns to offers "Undo" (UndoDeleteEffect). */
     fun delete(onDone: () -> Unit) = viewModelScope.launch {
-        original?.let { dao.delete(it) }
+        original?.let { c.deleteWithUndo(it) }
         onDone()
     }
 }

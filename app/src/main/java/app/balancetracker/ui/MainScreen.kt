@@ -17,17 +17,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import app.balancetracker.appContainer
+import app.balancetracker.ui.components.UndoDeleteEffect
 import app.balancetracker.ui.history.HistoryTab
 import app.balancetracker.ui.home.HomeTab
 import app.balancetracker.ui.stats.MonthTab
@@ -54,7 +58,11 @@ fun MainScreen(onOpenSettings: () -> Unit, onAdd: () -> Unit, onOpenTxn: (Long) 
         container.autoCheckForUpdates()
     }
 
+    val snackbar = remember { SnackbarHostState() }
+    UndoDeleteEffect(snackbar)
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(tab.title) },

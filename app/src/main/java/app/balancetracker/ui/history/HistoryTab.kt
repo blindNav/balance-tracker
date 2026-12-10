@@ -109,7 +109,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         item {
             Column {
                 Text(
-                    "${r.items.size}${if (r.limited) "+" else ""} transaction${if (r.items.size == 1 && !r.limited) "" else "s"}",
+                    "${r.count} transaction${if (r.count == 1) "" else "s"}",
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -118,7 +118,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                 }
                 if (r.limited) {
                     Text(
-                        "Showing the newest ${HistoryViewModel.LIMIT}; narrow the filters to see older ones.",
+                        "The totals cover all ${r.count}. The list shows the newest ${r.items.size}; narrow the filters to see older ones.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

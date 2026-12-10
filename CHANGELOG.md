@@ -3,6 +3,22 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.5.1 — 2026-12-10
+
+- **Day and month change while the app stays open**: Home "Today", "This month" and the budgets,
+  the History periods and the highlighted day in the calendar move on at midnight and when the app
+  is opened again. Before, they kept the day the app was started on.
+- **Repeating transactions** are added each time the app comes to the foreground, not only when
+  it starts.
+- A transaction whose **category was archived** later can be edited and saved without picking
+  another category (the picker shows it as "… (archived)").
+- **Auto backup** also runs after a change to a repeating transaction or to the initial balance.
+- **History**: the count and the totals cover every match, not only the 500 listed;
+  `%` and `_` in the search text are plain characters.
+- **Undo** after deleting a transaction.
+- Tests: a fake clock for the day change, the backup's table list against the database schema,
+  and device tests for the above.
+
 ## 0.5.0 — 2026-12-10
 
 - **Categories**: add, rename, recolor, reorder, archive; delete if never used.

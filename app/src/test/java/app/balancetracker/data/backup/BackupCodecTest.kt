@@ -6,8 +6,10 @@ import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.json.JSONObject
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.io.File
 
 class BackupCodecTest {
 
@@ -35,6 +37,19 @@ class BackupCodecTest {
     @Test
     fun round_trip_keeps_everything() {
         assertEquals(data, BackupCodec.decode(BackupCodec.encode(data)))
+    }
+
+    /**
+     * A table added to the database must also go into the backup file and be watched by auto backup.
+     * Unit tests run with the module directory (app/) as working directory.
+     */
+    @Test
+    fun tables_are_the_ones_in_the_newest_database_schema() {
+        val newest = File("schemas/app.balancetracker.data.db.AppDatabase").listFiles { f -> f.extension == "json" }!!
+            .maxBy { it.nameWithoutExtension.toInt() }
+        val entities = JSONObject(newest.readText()).getJSONObject("database").getJSONArray("entities")
+        val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }
+        assertEquals("schema ${newest.name}", tables.toSet(), BackupCodec.TABLES.toSet())
     }
 
     @Test

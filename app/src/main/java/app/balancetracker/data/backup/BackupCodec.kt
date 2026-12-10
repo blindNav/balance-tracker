@@ -30,6 +30,12 @@ object BackupCodec {
     const val FORMAT = "balance-tracker-backup"
     const val VERSION = 2
 
+    /**
+     * Every database table the file stores. Auto backup watches these for changes, so a new table
+     * must be added here (BackupCodecTest compares this list with the Room schema).
+     */
+    val TABLES: List<String> = listOf("categories", "transactions", "recurring")
+
     fun encode(d: BackupData): String {
         val root = JSONObject()
             .put("format", FORMAT)

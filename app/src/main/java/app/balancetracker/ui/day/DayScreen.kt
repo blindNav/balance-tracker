@@ -21,6 +21,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -37,9 +39,11 @@ import app.balancetracker.ui.DayViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.SectionCard
+import app.balancetracker.ui.components.UndoDeleteEffect
 import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.home.MoneyLine
 import app.balancetracker.ui.home.TxnRow
+import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.stats.CategoryBreakdown
 import app.balancetracker.ui.stats.PeriodPicker
 import app.balancetracker.ui.theme.ExpenseColor
@@ -66,9 +70,12 @@ fun DayScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     var pickDate by remember { mutableStateOf(false) }
-    val today = LocalDate.now()
+    val today = rememberToday()
+    val snackbar = remember { SnackbarHostState() }
+    UndoDeleteEffect(snackbar)
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             BackTopBar("Day", onBack) {
                 if (date != today) TextButton(onClick = { vm.setDate(today) }) { Text("Today") }
