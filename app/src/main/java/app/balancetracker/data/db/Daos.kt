@@ -22,6 +22,30 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY id")
     suspend fun getAll(): List<Category>
 
+    @Insert
+    suspend fun insert(c: Category): Long
+
+    @Update
+    suspend fun update(c: Category)
+
+    @Delete
+    suspend fun delete(c: Category)
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM categories WHERE type = :type")
+    suspend fun maxSortOrder(type: TxType): Int
+
+    @Query("SELECT COUNT(*) FROM categories WHERE type = :type AND name = :name COLLATE NOCASE AND id != :exceptId")
+    suspend fun countSameName(type: TxType, name: String, exceptId: Long): Int
+
+    /** Transactions + repeating entries that use the category. */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM transactions WHERE categoryId = :id) +
+               (SELECT COUNT(*) FROM recurring WHERE categoryId = :id)
+        """,
+    )
+    suspend fun usage(id: Long): Int
+
     /** For restore: rows keep their ids. */
     @Insert
     suspend fun insertAllKeepIds(items: List<Category>)
@@ -29,6 +53,9 @@ interface CategoryDao {
     @Query("DELETE FROM categories")
     suspend fun deleteAll()
 }
+
+/** Spending of one category in a period. */
+data class CategoryTotal(val categoryId: Long?, val total: Long)
 
 /** Income and spending totals for a time range (excluded rows left out). */
 data class Totals(val income: Long, val expense: Long)
@@ -57,6 +84,32 @@ interface TxnDao {
     /** All rows in [fromMillis, toMillis), including excluded ones (for the day view). */
     @Query("SELECT * FROM transactions WHERE timestamp >= :fromMillis AND timestamp < :toMillis ORDER BY timestamp, id")
     fun observeBetween(fromMillis: Long, toMillis: Long): Flow<List<Txn>>
+
+    /**
+     * History search. [text] matches note or category name ('' = any); [digits] matches the amount
+     * ('' = ignore); [type] / [categoryId] null = any. Newest first, at most [limit] rows.
+     */
+    @Query(
+        """
+        SELECT t.* FROM transactions t LEFT JOIN categories c ON c.id = t.categoryId
+        WHERE (:text = '' OR t.note LIKE '%' || :text || '%' OR c.name LIKE '%' || :text || '%')
+          AND (:digits = '' OR CAST(t.amount AS TEXT) LIKE '%' || :digits || '%')
+          AND (:type IS NULL OR t.type = :type)
+          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND t.timestamp >= :fromMillis AND t.timestamp < :toMillis
+        ORDER BY t.timestamp DESC, t.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun search(
+        text: String,
+        digits: String,
+        type: TxType?,
+        categoryId: Long?,
+        fromMillis: Long,
+        toMillis: Long,
+        limit: Int,
+    ): Flow<List<Txn>>
 
     @Query("SELECT * FROM transactions ORDER BY id")
     suspend fun getAll(): List<Txn>
@@ -88,4 +141,44 @@ interface TxnDao {
         """,
     )
     fun observeTotals(fromMillis: Long, toMillis: Long): Flow<Totals>
+
+    @Query(
+        """
+        SELECT categoryId, SUM(amount) AS total FROM transactions
+        WHERE type = 'EXPENSE' AND excluded = 0 AND timestamp >= :fromMillis AND timestamp < :toMillis
+        GROUP BY categoryId
+        """,
+    )
+    fun observeSpendingByCategory(fromMillis: Long, toMillis: Long): Flow<List<CategoryTotal>>
+}
+
+@Dao
+interface RecurringDao {
+    @Query("SELECT * FROM recurring ORDER BY active DESC, dayOfMonth, id")
+    fun observeAll(): Flow<List<Recurring>>
+
+    @Query("SELECT * FROM recurring WHERE active = 1")
+    suspend fun getActive(): List<Recurring>
+
+    @Query("SELECT * FROM recurring WHERE id = :id")
+    suspend fun byId(id: Long): Recurring?
+
+    @Insert
+    suspend fun insert(r: Recurring): Long
+
+    @Update
+    suspend fun update(r: Recurring)
+
+    @Delete
+    suspend fun delete(r: Recurring)
+
+    @Query("SELECT * FROM recurring ORDER BY id")
+    suspend fun getAll(): List<Recurring>
+
+    /** For restore: rows keep their ids. */
+    @Insert
+    suspend fun insertAll(items: List<Recurring>)
+
+    @Query("DELETE FROM recurring")
+    suspend fun deleteAll()
 }

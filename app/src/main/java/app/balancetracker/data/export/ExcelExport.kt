@@ -1,0 +1,258 @@
+package app.balancetracker.data.export
+
+import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.TxType
+import app.balancetracker.data.db.Txn
+import app.balancetracker.data.export.XlsxWriter.Formula
+import app.balancetracker.data.export.XlsxWriter.Num
+import app.balancetracker.data.export.XlsxWriter.Style
+import app.balancetracker.data.export.XlsxWriter.Text
+import app.balancetracker.data.export.XlsxWriter.Companion.colName
+import app.balancetracker.data.stats.MonthSummary
+import app.balancetracker.data.stats.YearSummary
+import java.time.Instant
+import java.time.Month
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * One year as a workbook in the same layout as Personal_Balance_Tracker.xlsx:
+ * "Summary" (rows 9–23 months + annual total, rows 26+ spending by category), one sheet per month
+ * (row 4 header, rows 9–39 days, row 40 month total) with live formulas, plus a "Transactions" list.
+ * Unlike the original file, day-2 spending is not counted twice.
+ */
+object ExcelExport {
+
+    private const val FIRST_DAY_ROW = 9
+    private const val LAST_DAY_ROW = 39
+    private const val TOTAL_ROW = 40
+
+    fun build(
+        year: Int,
+        summary: YearSummary,
+        categories: List<Category>,
+        /** Every transaction of the year (own transfers too), for the Transactions sheet. */
+        yearTransactions: List<Txn>,
+        currency: String,
+        zone: ZoneId,
+    ): XlsxWriter {
+        val tracked = summary.months.filterNotNull()
+        val counted = tracked.flatMap { m -> m.days.flatMap { it.transactions } }
+
+        val incomeCats = categories.filter { it.type == TxType.INCOME }.sortedBy { it.sortOrder }
+        val monthlyIncomeId = (incomeCats.firstOrNull { it.name.equals("Monthly income", ignoreCase = true) } ?: incomeCats.firstOrNull())?.id
+        val usedExpense = counted.filter { it.type == TxType.EXPENSE }.map { it.categoryId }.toSet()
+        val expenseCats = categories
+            .filter { it.type == TxType.EXPENSE && (!it.archived || it.id in usedExpense) }
+            .sortedWith(compareBy({ it.sortOrder }, { it.name }))
+        // spending without a category gets its own column, so totals still add up
+        val expenseColumns: List<Pair<Long?, String>> =
+            expenseCats.map { it.id to it.name } + (if (null in usedExpense) listOf(null to "No category") else emptyList())
+
+        val firstCat = 2 // C
+        val dailyCol = firstCat + expenseColumns.size
+        val runningCol = dailyCol + 1
+        val opening = summary.opening ?: 0L
+
+        val wb = XlsxWriter()
+        val sum = wb.sheet("Summary")
+        val monthNames = Month.entries.map { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
+        val monthSheets = Month.entries.map { wb.sheet(monthNames[it.ordinal]) }
+        val txSheet = wb.sheet("Transactions")
+
+        // ---- month sheets
+        var prevClosing = opening
+        Month.entries.forEach { m ->
+            val sh = monthSheets[m.ordinal]
+            val ms: MonthSummary? = summary.months[m.ordinal]
+            val name = monthNames[m.ordinal]
+            sh.set(0, 1, Text("$name $year — daily spending", Style.TITLE))
+            listOf(0 to "Monthly income", 3 to "Opening balance", 6 to "Total income", 9 to "Total spending",
+                12 to "Income less spending", 15 to "Remaining balance").forEach { (c, t) -> sh.set(c, 3, Text(t, Style.BOLD)) }
+
+            val dayTx = ms?.days?.associate { it.date.dayOfMonth to it.transactions } ?: emptyMap()
+            val all = dayTx.values.flatten()
+            val monthlyIncome = all.filter { it.type == TxType.INCOME && it.categoryId == monthlyIncomeId && monthlyIncomeId != null }.sumOf { it.amount }
+            val monthOpening = ms?.opening ?: prevClosing
+            val totalExtra = all.filter { it.type == TxType.INCOME }.sumOf { it.amount } - monthlyIncome
+            val totalSpending = all.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
+            val closing = monthOpening + monthlyIncome + totalExtra - totalSpending
+            val d = colName(dailyCol)
+
+            sh.set(0, 4, Num(monthlyIncome))
+            sh.set(3, 4, Formula(if (m == Month.JANUARY) "'Summary'!B5" else "'${monthNames[m.ordinal - 1]}'!P4", monthOpening))
+            sh.set(6, 4, Formula("A4+SUM(B$FIRST_DAY_ROW:B$LAST_DAY_ROW)", monthlyIncome + totalExtra))
+            sh.set(9, 4, Formula("SUM($d$FIRST_DAY_ROW:$d$LAST_DAY_ROW)", totalSpending))
+            sh.set(12, 4, Formula("G4-J4", monthlyIncome + totalExtra - totalSpending))
+            sh.set(15, 4, Formula("D4+M4", closing))
+
+            sh.set(0, 8, Text("Day", Style.BOLD))
+            sh.set(1, 8, Text("Extra money", Style.BOLD))
+            expenseColumns.forEachIndexed { i, (_, label) -> sh.set(firstCat + i, 8, Text(label, Style.BOLD)) }
+            sh.set(dailyCol, 8, Text("Daily spending", Style.BOLD))
+            sh.set(runningCol, 8, Text("Running balance", Style.BOLD))
+
+            var cumExtra = 0L
+            var cumSpend = 0L
+            val days = YearMonth.of(year, m).lengthOfMonth()
+            for (day in 1..days) {
+                val row = FIRST_DAY_ROW + day - 1
+                val txs = dayTx[day].orEmpty()
+                sh.set(0, row, Num(day.toLong(), Style.NORMAL))
+                val extra = txs.filter { it.type == TxType.INCOME && !(monthlyIncomeId != null && it.categoryId == monthlyIncomeId) }.sumOf { it.amount }
+                if (extra > 0) sh.set(1, row, Num(extra))
+                var daily = 0L
+                expenseColumns.forEachIndexed { i, (catId, _) ->
+                    val v = txs.filter { it.type == TxType.EXPENSE && it.categoryId == catId }.sumOf { it.amount }
+                    if (v > 0) sh.set(firstCat + i, row, Num(v))
+                    daily += v
+                }
+                cumExtra += extra
+                cumSpend += daily
+                if (expenseColumns.isEmpty()) {
+                    sh.set(dailyCol, row, Num(0))
+                } else {
+                    sh.set(dailyCol, row, Formula("SUM(C$row:${colName(dailyCol - 1)}$row)", daily))
+                }
+                // same rule as the original column V: monthly income counts from day 1
+                sh.set(
+                    runningCol, row,
+                    Formula("\$D\$4+\$A\$4+SUM(\$B\$$FIRST_DAY_ROW:B$row)-SUM(\$$d\$$FIRST_DAY_ROW:$d$row)", monthOpening + monthlyIncome + cumExtra - cumSpend),
+                )
+            }
+
+            sh.set(0, TOTAL_ROW, Text("Month total", Style.BOLD))
+            for (c in 1..dailyCol) {
+                val col = colName(c)
+                val cached = when {
+                    c == 1 -> totalExtra
+                    c == dailyCol -> totalSpending
+                    else -> all.filter { it.type == TxType.EXPENSE && it.categoryId == expenseColumns[c - firstCat].first }.sumOf { it.amount }
+                }
+                sh.set(c, TOTAL_ROW, Formula("SUM($col$FIRST_DAY_ROW:$col$LAST_DAY_ROW)", cached, Style.MONEY_BOLD))
+            }
+            sh.set(runningCol, TOTAL_ROW, Formula("P4", closing, Style.MONEY_BOLD))
+
+            sh.width(0, 16.0)
+            for (c in 1..runningCol) sh.width(c, 14.0)
+            prevClosing = closing
+        }
+
+        // ---- Summary
+        sum.set(0, 1, Text("Personal balance tracker $year", Style.TITLE))
+        sum.set(0, 4, Text("Currency", Style.BOLD)); sum.set(1, 4, Text(currency))
+        sum.set(0, 5, Text("Starting balance", Style.BOLD)); sum.set(1, 5, Num(opening))
+        listOf("Month", "Opening balance", "Income", "Spending", "Income less spending", "Closing balance")
+            .forEachIndexed { c, t -> sum.set(c, 9, Text(t, Style.BOLD)) }
+        var o = opening
+        var totalIn = 0L
+        var totalOut = 0L
+        Month.entries.forEach { m ->
+            val row = 10 + m.ordinal
+            val ms = summary.months[m.ordinal]
+            val inc = ms?.income ?: 0
+            val out = ms?.spending ?: 0
+            val open = ms?.opening ?: o
+            val ref = "'${monthNames[m.ordinal]}'!"
+            sum.set(0, row, Text(monthNames[m.ordinal]))
+            sum.set(1, row, Formula("${ref}D4", open))
+            sum.set(2, row, Formula("${ref}G4", inc))
+            sum.set(3, row, Formula("${ref}J4", out))
+            sum.set(4, row, Formula("${ref}M4", inc - out))
+            sum.set(5, row, Formula("${ref}P4", open + inc - out))
+            o = open + inc - out
+            totalIn += inc
+            totalOut += out
+        }
+        sum.set(0, 23, Text("Annual total", Style.BOLD))
+        sum.set(1, 23, Formula("B5", opening, Style.MONEY_BOLD))
+        sum.set(2, 23, Formula("SUM(C10:C21)", totalIn, Style.MONEY_BOLD))
+        sum.set(3, 23, Formula("SUM(D10:D21)", totalOut, Style.MONEY_BOLD))
+        sum.set(4, 23, Formula("C23-D23", totalIn - totalOut, Style.MONEY_BOLD))
+        sum.set(5, 23, Formula("F21", o, Style.MONEY_BOLD))
+
+        sum.set(0, 26, Text("Spending by category", Style.BOLD))
+        sum.set(1, 26, Text("Annual total", Style.BOLD))
+        expenseColumns.forEachIndexed { i, (catId, label) ->
+            val row = 27 + i
+            val col = colName(firstCat + i)
+            sum.set(0, row, Text(label))
+            sum.set(
+                1, row,
+                Formula(
+                    monthNames.joinToString("+") { "'$it'!$col$TOTAL_ROW" },
+                    counted.filter { it.type == TxType.EXPENSE && it.categoryId == catId }.sumOf { it.amount },
+                ),
+            )
+        }
+        val lastCatRow = 27 + expenseColumns.size - 1
+        if (expenseColumns.isNotEmpty()) {
+            sum.set(1, lastCatRow + 1, Formula("SUM(B27:B$lastCatRow)", totalOut, Style.MONEY_BOLD))
+        }
+        sum.width(0, 24.0)
+        for (c in 1..5) sum.width(c, 18.0)
+
+        // ---- Transactions
+        val catNames = categories.associate { it.id to it.name }
+        val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+        listOf("Date", "Time", "Type", "Category", "Amount", "Note", "Counted").forEachIndexed { c, t -> txSheet.set(c, 1, Text(t, Style.BOLD)) }
+        val countedIds = counted.map { it.id }.toSet()
+        yearTransactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEachIndexed { i, t ->
+            val row = 2 + i
+            val at = Instant.ofEpochMilli(t.timestamp).atZone(zone)
+            txSheet.set(0, row, Text(dateFmt.format(at)))
+            txSheet.set(1, row, Text(timeFmt.format(at)))
+            txSheet.set(2, row, Text(if (t.type == TxType.INCOME) "Income" else "Spending"))
+            txSheet.set(3, row, Text(t.categoryId?.let(catNames::get) ?: "No category"))
+            txSheet.set(4, row, Num(if (t.type == TxType.INCOME) t.amount else -t.amount))
+            t.note?.let { txSheet.set(5, row, Text(it)) }
+            txSheet.set(
+                6, row,
+                Text(
+                    when {
+                        t.id in countedIds -> "yes"
+                        t.excluded -> "no (own transfer)"
+                        else -> "no (before start date)"
+                    },
+                ),
+            )
+        }
+        listOf(12.0, 8.0, 10.0, 22.0, 14.0, 40.0, 20.0).forEachIndexed { c, w -> txSheet.width(c, w) }
+        return wb
+    }
+}
+
+/** All transactions as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly). */
+object CsvExport {
+    fun build(transactions: List<Txn>, categories: List<Category>, zone: ZoneId): String {
+        val names = categories.associate { it.id to it.name }
+        val dt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        val tm = DateTimeFormatter.ofPattern("HH:mm")
+        return buildString {
+            append('\uFEFF')
+            append("date,time,type,category,amount,note,counted\r\n")
+            transactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEach { t ->
+                val at = Instant.ofEpochMilli(t.timestamp).atZone(zone)
+                append(
+                    listOf(
+                        dt.format(at),
+                        tm.format(at),
+                        if (t.type == TxType.INCOME) "income" else "spending",
+                        t.categoryId?.let(names::get) ?: "",
+                        (if (t.type == TxType.INCOME) t.amount else -t.amount).toString(),
+                        t.note ?: "",
+                        if (t.excluded) "no" else "yes",
+                    ).joinToString(",") { quote(it) },
+                )
+                append("\r\n")
+            }
+        }
+    }
+
+    private fun quote(v: String): String =
+        if (v.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + v.replace("\"", "\"\"") + "\"" else v
+}

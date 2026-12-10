@@ -1,5 +1,7 @@
 package app.balancetracker.ui.day
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,6 +76,8 @@ fun DayScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                // the button's text is not exposed to accessibility / tests: label it
+                modifier = Modifier.semantics { contentDescription = "Add transaction" },
                 onClick = { onAdd(date) },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add") },

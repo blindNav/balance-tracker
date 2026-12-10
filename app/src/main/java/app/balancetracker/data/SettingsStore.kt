@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,6 +30,12 @@ data class AppSettings(
     /** Ask GitHub for a newer release at most once a day when the app opens. */
     val autoUpdateCheck: Boolean = true,
     val lastUpdateCheckMillis: Long = 0,
+    /** Daily "enter your spending" notification. */
+    val reminderEnabled: Boolean = false,
+    /** Time of day, minutes after midnight (default 21:00). */
+    val reminderMinutes: Int = 21 * 60,
+    /** Skip the reminder on days that already have a transaction. */
+    val reminderOnlyIfEmpty: Boolean = true,
 ) {
     val initialBalanceStartMillis: Long
         get() = LocalDate.ofEpochDay(initialBalanceEpochDay)
@@ -47,6 +54,9 @@ class SettingsStore(private val context: Context) {
         val autoBackup = booleanPreferencesKey("auto_backup")
         val autoUpdateCheck = booleanPreferencesKey("auto_update_check")
         val lastUpdateCheck = longPreferencesKey("last_update_check_millis")
+        val reminderEnabled = booleanPreferencesKey("reminder_enabled")
+        val reminderMinutes = intPreferencesKey("reminder_minutes")
+        val reminderOnlyIfEmpty = booleanPreferencesKey("reminder_only_if_empty")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -61,6 +71,9 @@ class SettingsStore(private val context: Context) {
             autoBackup = p[Keys.autoBackup] ?: false,
             autoUpdateCheck = p[Keys.autoUpdateCheck] ?: true,
             lastUpdateCheckMillis = p[Keys.lastUpdateCheck] ?: 0,
+            reminderEnabled = p[Keys.reminderEnabled] ?: false,
+            reminderMinutes = p[Keys.reminderMinutes] ?: d.reminderMinutes,
+            reminderOnlyIfEmpty = p[Keys.reminderOnlyIfEmpty] ?: true,
         )
     }
 
@@ -80,6 +93,15 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoUpdateCheck(enabled: Boolean) = context.dataStore.edit { it[Keys.autoUpdateCheck] = enabled }
 
     suspend fun setLastUpdateCheck(millis: Long) = context.dataStore.edit { it[Keys.lastUpdateCheck] = millis }
+
+    suspend fun setReminder(enabled: Boolean, minutes: Int, onlyIfEmpty: Boolean) = context.dataStore.edit {
+        it[Keys.reminderEnabled] = enabled
+        it[Keys.reminderMinutes] = minutes
+        it[Keys.reminderOnlyIfEmpty] = onlyIfEmpty
+    }
+
+    /** Back to a fresh install (device tests). */
+    suspend fun clearAll() = context.dataStore.edit { it.clear() }
 
     /** Restore: settings from a backup file. */
     suspend fun restore(currency: String, initialBalance: Long?, epochDay: Long) = context.dataStore.edit {

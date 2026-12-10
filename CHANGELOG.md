@@ -3,6 +3,26 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.5.0 — 2026-12-10
+
+- **Categories**: add, rename, recolor, reorder, archive; delete if never used.
+- **Monthly budgets** per spending category: Home card and Month breakdown show progress,
+  red when over.
+- **Repeating transactions** (salary, rent, subscriptions): added automatically on their day
+  each month when the app opens; pause, edit or delete (already added entries stay).
+- **History tab**: search every transaction by note, category or amount; filter by period,
+  type and category, with totals.
+- **Export** (Settings): a year as Excel in the layout of Personal_Balance_Tracker.xlsx
+  (Summary + month sheets with formulas + Transactions), or all transactions as CSV.
+- **Daily reminder** (Settings, off by default): one notification at a chosen time, optionally
+  only on days with nothing entered. Adds POST_NOTIFICATIONS and RECEIVE_BOOT_COMPLETED.
+- Backup file format v2 also stores budgets and repeating transactions; v1 files still restore.
+- Database v3 (migration from v2 keeps data). Gradle 9.9.3.
+- Fixes: History amount search matched every transaction; "Save" wrapped onto two lines on 360 dp
+  wide phones during setup; the Add buttons had no label for screen readers.
+- Device tests (migration, database queries, reminder, a full onboarding → budget → search flow) and
+  `scripts/device-test.sh` to run them on a light test emulator.
+
 ## 0.4.0 — 2026-12-10
 
 - **Day view**: what was spent and received on any day, the balance before and after,

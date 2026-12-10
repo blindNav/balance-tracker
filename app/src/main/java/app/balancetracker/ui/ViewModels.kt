@@ -45,7 +45,7 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline create: (AppContain
     return viewModel(factory = viewModelFactory { initializer { create(container) } })
 }
 
-private val whileSubscribed = SharingStarted.WhileSubscribed(5_000)
+internal val whileSubscribed = SharingStarted.WhileSubscribed(5_000)
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<AppSettings?> =
@@ -94,6 +94,29 @@ class HomeViewModel(c: AppContainer) : ViewModel() {
     val categories: StateFlow<Map<Long, Category>> = c.db.categoryDao().observeAll()
         .map { list -> list.associateBy { it.id } }
         .stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    /** Categories with a monthly budget and what was spent on them this month. */
+    val budgets: StateFlow<List<BudgetStatus>> = run {
+        val zone = ZoneId.systemDefault()
+        val first = LocalDate.now().withDayOfMonth(1)
+        val spent = txnDao.observeSpendingByCategory(
+            first.atStartOfDay(zone).toInstant().toEpochMilli(),
+            first.plusMonths(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+        )
+        combine(c.db.categoryDao().observeAll(), spent) { cats, totals ->
+            val byId = totals.associate { it.categoryId to it.total }
+            cats.filter { !it.archived && it.monthlyBudget != null }
+                .map { BudgetStatus(it, byId[it.id] ?: 0) }
+                .sortedByDescending { it.ratio }
+        }.stateIn(viewModelScope, whileSubscribed, emptyList())
+    }
+}
+
+/** Spending against a category's monthly budget. */
+data class BudgetStatus(val category: Category, val spent: Long) {
+    val budget: Long get() = category.monthlyBudget ?: 0
+    val ratio: Float get() = if (budget > 0) spent.toFloat() / budget else 0f
+    val over: Boolean get() = spent > budget
 }
 
 /** Add (id == null) or edit one transaction. */
@@ -280,7 +303,3 @@ class UpdateViewModel(private val c: AppContainer) : ViewModel() {
     fun setAutoCheck(enabled: Boolean) = viewModelScope.launch { c.settingsStore.setAutoUpdateCheck(enabled) }
 }
 
-class CategoriesViewModel(c: AppContainer) : ViewModel() {
-    val categories: StateFlow<List<Category>> =
-        c.db.categoryDao().observeAll().stateIn(viewModelScope, whileSubscribed, emptyList())
-}

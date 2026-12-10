@@ -48,6 +48,7 @@ class BackupRepository(
                 initialBalanceEpochDay = s.initialBalanceEpochDay,
                 categories = db.categoryDao().getAll(),
                 transactions = db.txnDao().getAll(),
+                recurring = db.recurringDao().getAll(),
             )
         }
     }
@@ -81,10 +82,12 @@ class BackupRepository(
     suspend fun restore(data: BackupData) = mutex.withLock {
         withContext(Dispatchers.IO) {
             db.withTransaction {
+                db.recurringDao().deleteAll()
                 db.txnDao().deleteAll()
                 db.categoryDao().deleteAll()
                 db.categoryDao().insertAllKeepIds(data.categories)
                 db.txnDao().insertAll(data.transactions)
+                db.recurringDao().insertAll(data.recurring)
             }
         }
         settings.restore(data.currency, data.initialBalance, data.initialBalanceEpochDay)

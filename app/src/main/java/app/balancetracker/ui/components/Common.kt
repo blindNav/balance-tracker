@@ -1,5 +1,6 @@
 package app.balancetracker.ui.components
 
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -97,8 +98,11 @@ fun InitialBalanceForm(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    Row {
-        OutlinedButton(onClick = { showPicker = true }) { Text("Counting from ${formatEpochDay(epochDay)}") }
+    // The date button takes the remaining width so "Save" never wraps on narrow (360 dp) phones.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.weight(1f)) {
+            Text("From ${formatEpochDay(epochDay)}", maxLines = 1)
+        }
         Spacer(Modifier.width(8.dp))
         Button(enabled = amount != null, onClick = { amount?.let { onSave(it, epochDay) } }) { Text(saveLabel) }
     }

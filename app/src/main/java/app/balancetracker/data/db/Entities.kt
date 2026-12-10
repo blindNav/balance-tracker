@@ -20,6 +20,8 @@ data class Category(
     val sortOrder: Int,
     /** Hidden from pickers, history kept. */
     val archived: Boolean = false,
+    /** Spending limit per month (expense categories); null = no budget. */
+    val monthlyBudget: Long? = null,
 )
 
 @Entity(
@@ -46,4 +48,35 @@ data class Txn(
     val note: String? = null,
     /** Transfer between own accounts — left out of all totals. */
     val excluded: Boolean = false,
+)
+
+/**
+ * A transaction that repeats every month (salary, rent, subscriptions).
+ * Months are stored as [monthIndex] = year * 12 + (month - 1).
+ */
+@Entity(
+    tableName = "recurring",
+    indices = [Index("categoryId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = Category::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+)
+data class Recurring(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val amount: Long,
+    val type: TxType,
+    val categoryId: Long?,
+    val note: String? = null,
+    /** 1–31; months with fewer days use their last day. */
+    val dayOfMonth: Int,
+    /** First month to add. */
+    val startMonth: Int,
+    /** Last month already added; null = none yet. */
+    val lastAddedMonth: Int? = null,
+    val active: Boolean = true,
 )

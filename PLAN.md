@@ -499,9 +499,9 @@ Differences from Excel (intentional):
 | M2 | Month + Year (Summary) screens, numbers match Excel (`BalanceCalculator`) | Done (v0.3.0) |
 | M2b | Backup / restore JSON via system file picker (Google Drive), auto backup; stable signing key; DB migration 1→2 | Done (v0.3.0) |
 | M2c | Day view + month calendar, update check (GitHub Releases), CI + release workflow | Done (v0.4.0) |
-| M3 | Categories CRUD, transactions list + search | Next |
-| M4 | Optional daily reminder to enter spending (local notification, needs POST_NOTIFICATIONS only) | |
-| M5 | Export CSV / XLSX like the template | |
+| M3 | Categories CRUD + monthly budgets, History tab (search / filter), repeating transactions; DB migration 2→3, backup v2 | Done (v0.5.0) |
+| M4 | Optional daily reminder (inexact daily alarm, POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED) | Done (v0.5.0) |
+| M5 | Export XLSX in the template layout (formulas) + CSV | Done (v0.5.0) |
 
 Test plan: `BalanceCalculator` unit tests with the Excel cases, Room DAO tests (in-memory DB).
 
@@ -515,4 +515,4 @@ Test plan: `BalanceCalculator` unit tests with the Excel cases, Room DAO tests (
 | 4 | Distribution | Direct APK install (no Play Store review) |
 | 5 | Source | Manual entry (notification capture removed: blocked by Play Protect for sideloaded apps) |
 | 6 | Accounts | One combined balance |
-| 7 | Permissions | Only INTERNET, for the update check (GitHub only). Build fails if a notification listener, SMS, accessibility, other permission or network use elsewhere is added |
+| 7 | Permissions | INTERNET for the update check (GitHub only); POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED for the optional daily reminder (v0.5). Build fails if a notification listener, SMS, accessibility, other permission or network use elsewhere is added |

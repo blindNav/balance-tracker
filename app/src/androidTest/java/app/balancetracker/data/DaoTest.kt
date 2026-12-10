@@ -1,0 +1,80 @@
+package app.balancetracker.data
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.balancetracker.data.db.AppDatabase
+import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.TxType
+import app.balancetracker.data.db.Txn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real SQLite queries (search, budgets, category usage) on an in-memory database. */
+@RunWith(AndroidJUnit4::class)
+class DaoTest {
+    private lateinit var db: AppDatabase
+
+    @Before
+    fun setUp() = runBlocking {
+        db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java).build()
+        db.categoryDao().insertAll(
+            listOf(
+                Category(1, "Monthly income", TxType.INCOME, 0, 0),
+                Category(3, "Food", TxType.EXPENSE, 0, 0, monthlyBudget = 40_000),
+                Category(4, "Transportation", TxType.EXPENSE, 0, 1),
+            ),
+        )
+        db.txnDao().insertAll(
+            listOf(
+                Txn(1, 10_000_000, TxType.INCOME, 1_000, 1, note = "Salary"),
+                Txn(2, 45_000, TxType.EXPENSE, 2_000, 3, note = "phở bò"),
+                Txn(3, 30_000, TxType.EXPENSE, 3_000, 4),
+                Txn(4, 145_000, TxType.EXPENSE, 4_000, 3, excluded = true),
+            ),
+        )
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private fun search(text: String = "", digits: String = "", type: TxType? = null, cat: Long? = null) = runBlocking {
+        db.txnDao().search(text, digits, type, cat, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
+    }
+
+    @Test
+    fun search_by_amount_digits_only_matches_amounts() {
+        assertEquals(listOf(4L, 2L), search(digits = "45000"))
+        assertEquals(listOf(1L), search(digits = "10000000"))
+        assertEquals(emptyList<Long>(), search(digits = "99"))
+    }
+
+    @Test
+    fun search_by_note_category_type_and_category() {
+        assertEquals(listOf(2L), search("phở"))
+        assertEquals(listOf(4L, 2L), search("food"))
+        assertEquals(listOf(4L, 3L, 2L), search(type = TxType.EXPENSE))
+        assertEquals(listOf(3L), search(cat = 4))
+        assertEquals(listOf(4L, 3L, 2L, 1L), search())
+    }
+
+    @Test
+    fun spending_by_category_skips_own_transfers() = runBlocking {
+        val totals = db.txnDao().observeSpendingByCategory(0, 10_000).first().associate { it.categoryId to it.total }
+        assertEquals(mapOf(3L to 45_000L, 4L to 30_000L), totals)
+    }
+
+    @Test
+    fun category_usage_counts_transactions_and_repeating() = runBlocking {
+        db.recurringDao().insert(Recurring(amount = 1, type = TxType.EXPENSE, categoryId = 4, dayOfMonth = 1, startMonth = 1))
+        assertEquals(2, db.categoryDao().usage(3))
+        assertEquals(2, db.categoryDao().usage(4))
+        assertEquals(1, db.categoryDao().countSameName(TxType.EXPENSE, "FOOD", exceptId = 0))
+    }
+}

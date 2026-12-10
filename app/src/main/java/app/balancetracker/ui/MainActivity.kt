@@ -24,6 +24,7 @@ import app.balancetracker.appContainer
 import app.balancetracker.ui.categories.CategoriesScreen
 import app.balancetracker.ui.day.DayScreen
 import app.balancetracker.ui.onboarding.OnboardingScreen
+import app.balancetracker.ui.recurring.RecurringScreen
 import app.balancetracker.ui.settings.SettingsScreen
 import app.balancetracker.ui.theme.BalanceTheme
 import app.balancetracker.ui.txn.TxnEditScreen
@@ -46,6 +47,7 @@ object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val CATEGORIES = "categories"
+    const val RECURRING = "recurring"
     const val TXN = "txn?id={id}&date={date}"
     const val DAY = "day/{date}"
 
@@ -111,8 +113,10 @@ private fun AppNav(startDestination: String) {
             SettingsScreen(
                 onBack = { nav.popBackStack() },
                 onOpenCategories = { nav.navigate(Routes.CATEGORIES) },
+                onOpenRecurring = { nav.navigate(Routes.RECURRING) },
             )
         }
         composable(Routes.CATEGORIES) { CategoriesScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.RECURRING) { RecurringScreen(onBack = { nav.popBackStack() }) }
     }
 }

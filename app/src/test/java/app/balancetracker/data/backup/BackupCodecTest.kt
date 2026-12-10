@@ -1,6 +1,7 @@
 package app.balancetracker.data.backup
 
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import org.junit.Assert.assertEquals
@@ -18,12 +19,16 @@ class BackupCodecTest {
         initialBalanceEpochDay = 20_000,
         categories = listOf(
             Category(1, "Monthly income", TxType.INCOME, 0xFF2E7D32, 0),
-            Category(3, "Food", TxType.EXPENSE, 0xFFE53935, 0, archived = true),
+            Category(3, "Food", TxType.EXPENSE, 0xFFE53935, 0, archived = true, monthlyBudget = 3_000_000),
         ),
         transactions = listOf(
             Txn(5, 50_000, TxType.EXPENSE, 1_765_000_000_123, categoryId = 3, note = "Phở \"bò\"\nline 2"),
             Txn(9, 10_000_000, TxType.INCOME, 1_765_000_000_456, categoryId = 1, excluded = true),
             Txn(12, 1, TxType.EXPENSE, 1_765_000_000_789, categoryId = null),
+        ),
+        recurring = listOf(
+            Recurring(2, 10_000_000, TxType.INCOME, categoryId = 1, note = "Salary", dayOfMonth = 5, startMonth = 24311, lastAddedMonth = 24312),
+            Recurring(4, 99_000, TxType.EXPENSE, categoryId = 3, dayOfMonth = 31, startMonth = 24312, active = false),
         ),
     )
 
@@ -53,10 +58,25 @@ class BackupCodecTest {
     }
 
     @Test
+    fun reads_version_1_files_from_app_0_3_and_0_4() {
+        // what 0.3 / 0.4 wrote: no budgets, no repeating transactions
+        val o = org.json.JSONObject(BackupCodec.encode(data))
+        o.put("version", 1)
+        o.remove("recurring")
+        val cats = o.getJSONArray("categories")
+        for (i in 0 until cats.length()) cats.getJSONObject(i).remove("monthlyBudget")
+        val v1 = o.toString()
+        val d = BackupCodec.decode(v1)
+        assertEquals(data.transactions, d.transactions)
+        assertEquals(emptyList<Recurring>(), d.recurring)
+        assertNull(d.categories.first { it.id == 3L }.monthlyBudget)
+    }
+
+    @Test
     fun rejects_other_files() {
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode("""{"hello":1}""") }
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode("not json") }
-        val newer = BackupCodec.encode(data).replace("\"version\": 1", "\"version\": 99")
+        val newer = BackupCodec.encode(data).replace("\"version\": 2", "\"version\": 99")
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode(newer) }
     }
 }

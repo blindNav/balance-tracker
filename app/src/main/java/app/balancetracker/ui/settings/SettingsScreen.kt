@@ -29,7 +29,7 @@ import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecurring: () -> Unit) {
     val vm = appViewModel { SettingsViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val s = settings ?: return
@@ -61,17 +61,26 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
 
             BackupSection()
 
+            ExportSection()
+
+            ReminderSection()
+
             UpdateSection()
 
             SectionCard("Data") {
-                Text(
-                    "Categories →",
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenCategories)
-                        .padding(vertical = 8.dp),
-                )
+                listOf(
+                    "Categories and budgets →" to onOpenCategories,
+                    "Repeating transactions →" to onOpenRecurring,
+                ).forEach { (label, action) ->
+                    Text(
+                        label,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = action)
+                            .padding(vertical = 8.dp),
+                    )
+                }
             }
 
             SectionCard("Privacy") {
@@ -79,8 +88,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                     "• Data is stored only in this app's private storage on the phone " +
                         "(database balance.db + settings). Other apps cannot read it.\n" +
                         "• Uninstalling the app deletes it — keep a backup file.\n" +
-                        "• Only permission: internet, used for one thing — asking GitHub if a newer " +
-                        "version exists. No data of yours is sent. No notification or SMS access.\n" +
+                        "• Internet is used for one thing — asking GitHub if a newer version exists. " +
+                        "No data of yours is sent.\n" +
+                        "• Notifications only for your own daily reminder (off by default). " +
+                        "The app cannot read other apps' notifications or SMS.\n" +
                         "• Backups go only to the file you choose.",
                     style = MaterialTheme.typography.bodySmall,
                 )

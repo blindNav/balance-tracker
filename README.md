@@ -3,19 +3,25 @@
 [![CI](https://github.com/blindNav/balance-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/blindNav/balance-tracker/actions/workflows/ci.yml)
 
 Android app to enter spending and income by hand and track the balance like
-`Personal_Balance_Tracker.xlsx`. Data stays on the phone; the only permission is internet,
-used only to check GitHub for a newer version.
+`Personal_Balance_Tracker.xlsx`. Data stays on the phone. Permissions: internet (only to check
+GitHub for a newer version) and notifications (only for the optional daily reminder).
 
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.4.0)
+## Features (v0.5.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts.
 - Tabs: **Home** (balance, today, this month, recent), **Month** (= Excel month sheet + a calendar
   with each day's spending), **Year** (= Excel Summary).
 - **Day view**: balance before / after, spending by category and every transaction of any day.
+- **History** tab: search all transactions (note, category, amount), filter by period / type / category.
+- **Categories and budgets** (Settings): add, rename, color, reorder, archive; monthly budget per
+  spending category with a warning on Home when over.
+- **Repeating transactions** (Settings): salary, rent, subscriptions added on their day each month.
+- **Export** (Settings): one year as `.xlsx` in the Excel file's layout (with formulas), or all as `.csv`.
+- **Daily reminder** (Settings, off by default).
 - **Backup to Google Drive** (Settings): one JSON file via the system file picker; "Back up now",
   optional auto backup, "Restore from file" (also in onboarding).
 - **Update check** (Settings → App updates, and once a day on open): asks GitHub Releases for a
@@ -26,7 +32,7 @@ Full design: [PLAN.md](PLAN.md).
 
 | What | Location on the phone |
 |---|---|
-| Transactions, categories | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
+| Transactions, categories, budgets, repeating transactions | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
 | Settings (initial balance, backup file) | `/data/data/app.balancetracker/files/datastore/settings.preferences_pb` |
 
 App-private storage: other apps can't read it, Google cloud backup is off (`allowBackup=false` +
@@ -81,6 +87,30 @@ JAVA_HOME=$HOME/.jdks/ms-21.0.12.1 ./gradlew testDebugUnitTest assembleRelease
 
 Output: `app/build/outputs/apk/release/app-release.apk` (signed with `signing/release.keystore`).
 
+## Device tests
+
+```bash
+scripts/device-test.sh                 # all device tests (about 35 s)
+scripts/device-test.sh AppFlowTest     # one class
+scripts/device-test.sh --run           # install the debug app on the test emulator and open it
+```
+
+The script uses its own emulator, `balance_test` (720×1280, 2 cores, 2 GB, no window, audio, camera or
+extra sensors, animations off). The first run cold-boots it once and saves a `clean` snapshot. Every
+run after that starts from the snapshot (about 5 s), or resets a running one to it (about 2 s), and sets
+the clock to now, so no run sees what an earlier run left behind. It shuts the emulator down at the
+end (`--keep` leaves it running).
+
+- **Never a phone:** the tests wipe the app's data. Debug builds install as `app.balancetracker.debug`,
+  next to the real app; `ANDROID_SERIAL` is accepted only if it is `balance_test`.
+- **Memory:** the emulator takes about 3.6 GB and Gradle 1–2.5 GB. The script refuses to start if that
+  would not leave 2 GB free, and stops the run if free memory falls below 768 MB, before the kernel
+  starts killing programs. Idle Gradle daemons stop after 15 minutes, and Kotlin compiles inside the
+  Gradle daemon (no separate Kotlin daemon).
+
+Tests: `MigrationTest` (every shipped database version updates without losing data), `DaoTest` (search,
+budgets, category use), `ReminderDeviceTest`, `AppFlowTest` (setup → add → budget warning → History search).
+
 ## Install on the phone
 
 Copy the APK to the phone and open it (allow "Install unknown apps" for your file manager).
@@ -91,14 +121,17 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 
 | Guard | Where |
 |---|---|
-| Merged manifest has only INTERNET and no notification-listener / accessibility service | `verify<Variant>Permissions` task in `app/build.gradle.kts` (runs with `assemble*` and `check`) |
-| No notification-listener, SMS, accessibility or screen-capture code; network code only in `update/UpdateChecker.kt` and only to GitHub | `app/src/test/.../SourceGuardTest.kt` |
+| Merged manifest has only INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED and no notification-listener / accessibility service | `verify<Variant>Permissions` task in `app/build.gradle.kts` (runs with `assemble*` and `check`) |
+| No notification-listener, SMS, accessibility or screen-capture code; network code only in `update/UpdateChecker.kt` and only to GitHub; PendingIntent only in `reminder/Reminder.kt` | `app/src/test/.../SourceGuardTest.kt` |
 | Month / year numbers follow the Excel rules | `BalanceCalculatorTest` |
-| Backup file round-trips, rejects other files | `BackupCodecTest` |
+| Backup file round-trips (v2), still reads v1, rejects other files | `BackupCodecTest` |
+| Excel export: every formula recomputes to its cached value; CSV quoting | `ExcelExportTest` |
+| Repeating transactions: month-end clamp, catch-up, no duplicates | `RecurringPlannerTest` |
+| Reminder time (today / tomorrow) | `ReminderTest` |
 | Version compare, GitHub release parsing | `UpdateCheckerTest` |
 
 ## Build notes
 
-- AGP 9.5.3 · Gradle 9.7.1 · Kotlin 2.5.0 · Compose BOM 2026.12.00 · Room 2.8.5
+- AGP 9.5.3 · Gradle 9.9.3 · Kotlin 2.5.0 · Compose BOM 2026.12.00 · Room 2.8.5
 - `compileSdk` 37.2 (required by Compose 1.13 / Navigation 2.10), `targetSdk` 36, `minSdk` 26
 - Manual dependency container (`AppContainer`) instead of Hilt.

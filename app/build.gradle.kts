@@ -18,8 +18,9 @@ android {
         applicationId = "app.balancetracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     /*
@@ -41,6 +42,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debug and device-test builds install next to the real app and never touch its data.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -57,6 +62,9 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Room schemas for MigrationTest (MigrationTestHelper reads them from the test APK's assets)
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 }
 
 ksp {
@@ -82,6 +90,19 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+
+    constraints {
+        // Room brings 1.7.3, room-testing (device tests) 1.8.1: one version for the app and its test APK.
+        implementation(libs.kotlinx.serialization.core)
+    }
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 /**
@@ -128,7 +149,13 @@ androidComponents {
         val cap = variant.name.replaceFirstChar { it.uppercase() }
         val verify = tasks.register<VerifyPermissionsTask>("verify${cap}Permissions") {
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
-            allowed.set(listOf("android.permission.INTERNET"))
+            allowed.set(
+                listOf(
+                    "android.permission.INTERNET",
+                    "android.permission.POST_NOTIFICATIONS",
+                    "android.permission.RECEIVE_BOOT_COMPLETED",
+                ),
+            )
             applicationId.set(variant.applicationId)
         }
         tasks.matching { it.name == "assemble$cap" || it.name == "check" }

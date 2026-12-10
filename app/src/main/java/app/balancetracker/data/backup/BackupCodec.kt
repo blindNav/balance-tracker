@@ -1,6 +1,7 @@
 package app.balancetracker.data.backup
 
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import org.json.JSONArray
@@ -16,14 +17,18 @@ data class BackupData(
     val initialBalanceEpochDay: Long,
     val categories: List<Category>,
     val transactions: List<Txn>,
+    val recurring: List<Recurring> = emptyList(),
 )
 
 class BackupFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** JSON format, version 1. Readable by people and by future app versions. */
+/**
+ * JSON format. Readable by people and by future app versions.
+ * v1 (app 0.3–0.4): settings, categories, transactions. v2 (app 0.5): + category budgets, repeating transactions.
+ */
 object BackupCodec {
     const val FORMAT = "balance-tracker-backup"
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encode(d: BackupData): String {
         val root = JSONObject()
@@ -49,6 +54,7 @@ object BackupCodec {
                             .put("color", c.color)
                             .put("sortOrder", c.sortOrder)
                             .put("archived", c.archived)
+                            .put("monthlyBudget", c.monthlyBudget ?: JSONObject.NULL)
                     },
                 ),
             )
@@ -64,6 +70,23 @@ object BackupCodec {
                             .put("categoryId", t.categoryId ?: JSONObject.NULL)
                             .put("note", t.note ?: JSONObject.NULL)
                             .put("excluded", t.excluded)
+                    },
+                ),
+            )
+            .put(
+                "recurring",
+                JSONArray(
+                    d.recurring.map { r ->
+                        JSONObject()
+                            .put("id", r.id)
+                            .put("amount", r.amount)
+                            .put("type", r.type.name)
+                            .put("categoryId", r.categoryId ?: JSONObject.NULL)
+                            .put("note", r.note ?: JSONObject.NULL)
+                            .put("dayOfMonth", r.dayOfMonth)
+                            .put("startMonth", r.startMonth)
+                            .put("lastAddedMonth", r.lastAddedMonth ?: JSONObject.NULL)
+                            .put("active", r.active)
                     },
                 ),
             )
@@ -85,6 +108,7 @@ object BackupCodec {
                 color = o.getLong("color"),
                 sortOrder = o.getInt("sortOrder"),
                 archived = o.optBoolean("archived", false),
+                monthlyBudget = if (o.has("monthlyBudget")) o.optLongOrNull("monthlyBudget") else null,
             )
         }
         val categoryIds = categories.map { it.id }.toSet()
@@ -102,6 +126,21 @@ object BackupCodec {
                 excluded = o.optBoolean("excluded", false),
             )
         }
+        val recurring = root.optJSONArray("recurring")?.objects()?.map { o ->
+            val day = o.getInt("dayOfMonth")
+            if (day !in 1..31) throw BackupFormatException("Bad day $day in repeating transaction ${o.optLong("id")}")
+            Recurring(
+                id = o.getLong("id"),
+                amount = o.getLong("amount"),
+                type = TxType.valueOf(o.getString("type")),
+                categoryId = o.optLongOrNull("categoryId")?.takeIf { it in categoryIds },
+                note = o.optStringOrNull("note"),
+                dayOfMonth = day,
+                startMonth = o.getInt("startMonth"),
+                lastAddedMonth = if (o.isNull("lastAddedMonth")) null else o.getInt("lastAddedMonth"),
+                active = o.optBoolean("active", true),
+            )
+        } ?: emptyList()
         BackupData(
             exportedAt = root.getLong("exportedAt"),
             appVersion = root.optString("appVersion"),
@@ -110,6 +149,7 @@ object BackupCodec {
             initialBalanceEpochDay = s.getLong("initialBalanceEpochDay"),
             categories = categories,
             transactions = transactions,
+            recurring = recurring,
         )
     } catch (e: JSONException) {
         throw BackupFormatException("Backup file is damaged: ${e.message}", e)

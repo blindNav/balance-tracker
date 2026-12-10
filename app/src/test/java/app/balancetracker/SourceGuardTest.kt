@@ -13,8 +13,9 @@ import java.io.File
 class SourceGuardTest {
 
     private val forbidden = listOf(
-        // Reading notifications / SMS (Play Protect blocks sideloaded apps that do this)
+        // Reading or acting on other apps' notifications / SMS (Play Protect blocks sideloaded apps that do this)
         "NotificationListenerService", "BIND_NOTIFICATION_LISTENER_SERVICE", "StatusBarNotification",
+        "cancelAllNotifications", "snoozeNotification",
         "READ_SMS", "RECEIVE_SMS", "Telephony.Sms",
         // Other network libraries / raw sockets (HTTP itself is checked in only_update_checker_uses_network)
         "okhttp", "ktor", "Socket(",
@@ -61,10 +62,23 @@ class SourceGuardTest {
         assertTrue("UpdateChecker may only call GitHub, found $hosts", hosts.all { it == "api.github.com" || it == "github.com" })
     }
 
+    /** PendingIntent (alarms, notification taps) only in the daily reminder. */
     @Test
-    fun manifest_requests_only_internet() {
+    fun only_reminder_uses_pending_intents() {
+        val allowed = File("src/main/java/app/balancetracker/reminder/Reminder.kt").path
+        val hits = codeLines().filter { (path, line) -> path != allowed && line.contains("PendingIntent") }.toList()
+        assertTrue("PendingIntent outside Reminder.kt: $hits", hits.isEmpty())
+    }
+
+    @Test
+    fun manifest_requests_only_known_permissions() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        val perms = Regex("""<uses-permission[^>]*android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toList()
-        assertTrue("Only INTERNET is allowed, found $perms", perms == listOf("android.permission.INTERNET"))
+        val perms = Regex("""<uses-permission[^>]*android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
+        val allowed = setOf(
+            "android.permission.INTERNET",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+        )
+        assertTrue("Unexpected permissions: ${perms - allowed}", (perms - allowed).isEmpty())
     }
 }

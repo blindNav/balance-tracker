@@ -40,7 +40,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     ) {
         Text("Set up Balance Tracker", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Everything stays on this phone. The app asks for no permissions.",
+            "Everything stays on this phone. Notifications are asked for only if you turn on the daily reminder.",
             style = MaterialTheme.typography.bodyMedium,
         )
 

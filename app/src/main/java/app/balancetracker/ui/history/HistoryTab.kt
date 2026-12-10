@@ -1,0 +1,133 @@
+package app.balancetracker.ui.history
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.data.db.TxType
+import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.home.TxnRow
+import app.balancetracker.ui.home.tabContentPadding
+import app.balancetracker.ui.theme.ExpenseColor
+import app.balancetracker.ui.theme.IncomeColor
+
+/** Search all transactions by note, category or amount; filter by type, category and period. */
+@Composable
+fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
+    val vm = appViewModel { HistoryViewModel(it) }
+    val f by vm.filter.collectAsStateWithLifecycle()
+    val result by vm.result.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val catMap = categories.associateBy { it.id }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = tabContentPadding(padding),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            OutlinedTextField(
+                value = f.text,
+                onValueChange = { vm.update(f.copy(text = it.take(60))) },
+                placeholder = { Text("Search note, category or amount") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (f.text.isNotEmpty()) {
+                        IconButton(onClick = { vm.update(f.copy(text = "")) }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(Period.entries) { p ->
+                    FilterChip(selected = f.period == p, onClick = { vm.update(f.copy(period = p)) }, label = { Text(p.label) })
+                }
+            }
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val types = listOf(null to "All", TxType.EXPENSE to "Spending", TxType.INCOME to "Income")
+                items(types) { (t, label) ->
+                    FilterChip(
+                        selected = f.type == t,
+                        onClick = {
+                            // a category of the other type would match nothing: clear it
+                            val keepCat = f.categoryId?.let(catMap::get)?.takeIf { t == null || it.type == t }?.id
+                            vm.update(f.copy(type = t, categoryId = keepCat))
+                        },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+        item {
+            val shown = categories.filter { f.type == null || it.type == f.type }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { FilterChip(selected = f.categoryId == null, onClick = { vm.update(f.copy(categoryId = null)) }, label = { Text("Any category") }) }
+                items(shown, key = { it.id }) { c ->
+                    FilterChip(
+                        selected = f.categoryId == c.id,
+                        onClick = { vm.update(f.copy(categoryId = if (f.categoryId == c.id) null else c.id)) },
+                        label = { Text(c.name) },
+                    )
+                }
+            }
+        }
+        val r = result
+        if (r == null) {
+            item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            return@LazyColumn
+        }
+        item {
+            Column {
+                Text(
+                    "${r.items.size}${if (r.limited) "+" else ""} transaction${if (r.items.size == 1 && !r.limited) "" else "s"}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (r.spending > 0) Text("Spent ${formatVnd(r.spending)}", color = ExpenseColor)
+                    if (r.income > 0) Text("Received ${formatVnd(r.income)}", color = IncomeColor)
+                }
+                if (r.limited) {
+                    Text(
+                        "Showing the newest ${HistoryViewModel.LIMIT}; narrow the filters to see older ones.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        if (r.items.isEmpty()) item { Text("No matching transactions.") }
+        items(r.items, key = { it.id }) { t ->
+            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) })
+            HorizontalDivider()
+        }
+    }
+}

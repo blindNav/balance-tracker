@@ -99,7 +99,9 @@ private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Ca
         }
     }
     item { MonthCalendar(s, onOpenDay) }
-    item { CategoryBreakdown("Spending by category", s.spendingByCategory, s.spending, categories, ExpenseColor) }
+    item {
+        CategoryBreakdown("Spending by category", s.spendingByCategory, s.spending, categories, ExpenseColor, showBudgets = true)
+    }
     if (s.incomeByCategory.isNotEmpty()) {
         item { CategoryBreakdown("Income by category", s.incomeByCategory, s.income, categories, IncomeColor) }
     }
@@ -245,6 +247,8 @@ fun CategoryBreakdown(
     sum: Long,
     categories: Map<Long, Category>,
     barColor: Color,
+    /** Month view: compare each category with its monthly budget. */
+    showBudgets: Boolean = false,
 ) {
     SectionCard(title) {
         if (totals.isEmpty()) {
@@ -254,6 +258,8 @@ fun CategoryBreakdown(
         totals.entries.sortedByDescending { it.value }.forEach { (id, total) ->
             val c = id?.let(categories::get)
             val share = if (sum > 0) total.toFloat() / sum else 0f
+            val budget = c?.monthlyBudget?.takeIf { showBudgets }
+            val used = budget?.let { total.toFloat() / it }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).background(c?.let { Color(it.color) } ?: Color.Gray, CircleShape))
@@ -262,11 +268,22 @@ fun CategoryBreakdown(
                     Text(formatVnd(total), Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
                 }
                 LinearProgressIndicator(
-                    progress = { share },
-                    color = c?.let { Color(it.color) } ?: barColor,
+                    progress = { (used ?: share).coerceIn(0f, 1f) },
+                    color = when {
+                        used != null && used > 1f -> MaterialTheme.colorScheme.error
+                        else -> c?.let { Color(it.color) } ?: barColor
+                    },
                     drawStopIndicator = {},
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (budget != null) {
+                    Text(
+                        "${((used ?: 0f) * 100).toInt()}% of budget ${formatVnd(budget)}" +
+                            if (total > budget) " — over by ${formatVnd(total - budget)}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (total > budget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

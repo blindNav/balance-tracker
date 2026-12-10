@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.ui.BudgetStatus
 import app.balancetracker.ui.HomeViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.SectionCard
@@ -45,6 +48,7 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
     val balance by vm.balance.collectAsStateWithLifecycle()
     val month by vm.thisMonth.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
+    val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
 
     LazyColumn(
@@ -77,6 +81,9 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
                 MoneyLine("Net", month.income - month.expense, MaterialTheme.colorScheme.onSurface)
             }
         }
+        if (budgets.isNotEmpty()) {
+            item { BudgetCard(budgets) }
+        }
         item { Text("Recent transactions", style = MaterialTheme.typography.titleMedium) }
         if (recent.isEmpty()) {
             item { Text("No transactions yet. Tap Add to enter one.", style = MaterialTheme.typography.bodyMedium) }
@@ -84,6 +91,34 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
         items(recent, key = { it.id }) { txn ->
             TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) })
             HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun BudgetCard(budgets: List<BudgetStatus>) {
+    val over = budgets.filter { it.over }
+    SectionCard(
+        if (over.isEmpty()) "Budgets this month" else "Over budget: ${over.joinToString { it.category.name }}",
+        container = if (over.isEmpty()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.errorContainer,
+    ) {
+        budgets.forEach { b ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(b.category.name, Modifier.weight(1f))
+                    Text("${formatVnd(b.spent)} / ${formatVnd(b.budget)}", style = MaterialTheme.typography.bodySmall)
+                }
+                LinearProgressIndicator(
+                    progress = { b.ratio.coerceIn(0f, 1f) },
+                    color = when {
+                        b.over -> MaterialTheme.colorScheme.error
+                        b.ratio >= 0.8f -> Color(0xFFF9A825)
+                        else -> Color(b.category.color)
+                    },
+                    drawStopIndicator = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
