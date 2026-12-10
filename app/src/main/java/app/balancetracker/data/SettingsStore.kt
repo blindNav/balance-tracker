@@ -26,6 +26,9 @@ data class AppSettings(
     val lastBackupMillis: Long? = null,
     /** Write the backup file again a few seconds after each change. */
     val autoBackup: Boolean = false,
+    /** Ask GitHub for a newer release at most once a day when the app opens. */
+    val autoUpdateCheck: Boolean = true,
+    val lastUpdateCheckMillis: Long = 0,
 ) {
     val initialBalanceStartMillis: Long
         get() = LocalDate.ofEpochDay(initialBalanceEpochDay)
@@ -42,6 +45,8 @@ class SettingsStore(private val context: Context) {
         val backupUri = stringPreferencesKey("backup_uri")
         val lastBackup = longPreferencesKey("last_backup_millis")
         val autoBackup = booleanPreferencesKey("auto_backup")
+        val autoUpdateCheck = booleanPreferencesKey("auto_update_check")
+        val lastUpdateCheck = longPreferencesKey("last_update_check_millis")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -54,6 +59,8 @@ class SettingsStore(private val context: Context) {
             backupUri = p[Keys.backupUri],
             lastBackupMillis = p[Keys.lastBackup],
             autoBackup = p[Keys.autoBackup] ?: false,
+            autoUpdateCheck = p[Keys.autoUpdateCheck] ?: true,
+            lastUpdateCheckMillis = p[Keys.lastUpdateCheck] ?: 0,
         )
     }
 
@@ -69,6 +76,10 @@ class SettingsStore(private val context: Context) {
     suspend fun setLastBackup(millis: Long) = context.dataStore.edit { it[Keys.lastBackup] = millis }
 
     suspend fun setAutoBackup(enabled: Boolean) = context.dataStore.edit { it[Keys.autoBackup] = enabled }
+
+    suspend fun setAutoUpdateCheck(enabled: Boolean) = context.dataStore.edit { it[Keys.autoUpdateCheck] = enabled }
+
+    suspend fun setLastUpdateCheck(millis: Long) = context.dataStore.edit { it[Keys.lastUpdateCheck] = millis }
 
     /** Restore: settings from a backup file. */
     suspend fun restore(currency: String, initialBalance: Long?, epochDay: Long) = context.dataStore.edit {

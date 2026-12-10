@@ -32,16 +32,19 @@ import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.SectionCard
 import app.balancetracker.ui.formatDateTime
 import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.settings.UpdateBanner
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
+import java.time.LocalDate
 
 /** Home tab: balance, this month, recent transactions. Scaffold / FAB live in MainScreen. */
 @Composable
-fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
+fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (LocalDate) -> Unit) {
     val vm = appViewModel { HomeViewModel(it) }
     val recent by vm.recent.collectAsStateWithLifecycle()
     val balance by vm.balance.collectAsStateWithLifecycle()
     val month by vm.thisMonth.collectAsStateWithLifecycle()
+    val today by vm.today.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
 
     LazyColumn(
@@ -49,6 +52,7 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         contentPadding = tabContentPadding(padding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { UpdateBanner() }
         item {
             SectionCard("Balance") {
                 Text(
@@ -56,6 +60,13 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+            }
+        }
+        item {
+            SectionCard("Today", Modifier.clickable { onOpenDay(LocalDate.now()) }) {
+                MoneyLine("Spending", today.expense, ExpenseColor)
+                if (today.income > 0) MoneyLine("Income", today.income, IncomeColor)
+                Text("See today's details →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {

@@ -37,6 +37,22 @@ data class MonthSummary(
     val closing: Long get() = opening + net
 }
 
+/** One day in detail: balance before / after, totals, by category. */
+data class DaySummary(
+    val date: LocalDate,
+    /** Balance at the start of the day. */
+    val opening: Long,
+    val income: Long,
+    val spending: Long,
+    val incomeByCategory: Map<Long?, Long>,
+    val spendingByCategory: Map<Long?, Long>,
+    /** Counted transactions of the day, in time order. */
+    val transactions: List<Txn>,
+) {
+    val net: Long get() = income - spending
+    val closing: Long get() = opening + net
+}
+
 /** Summary sheet: 12 months + annual totals + spending by category. */
 data class YearSummary(
     val year: Int,
@@ -83,6 +99,23 @@ class BalanceCalculator(
 
     /** null when [month] is before the starting month. */
     fun month(month: YearMonth, all: List<Txn>): MonthSummary? = monthOf(month, counted(all))
+
+    /** null when [date] is before the starting date. */
+    fun day(date: LocalDate, all: List<Txn>): DaySummary? {
+        if (date.isBefore(startDate)) return null
+        val rows = counted(all)
+        val opening = initialBalance + rows.filter { (d, _) -> d.isBefore(date) }.sumOf { it.second.signed() }
+        val today = rows.filter { (d, _) -> d == date }.map { it.second }
+        return DaySummary(
+            date = date,
+            opening = opening,
+            income = today.filter { it.type == TxType.INCOME }.sumOf { it.amount },
+            spending = today.filter { it.type == TxType.EXPENSE }.sumOf { it.amount },
+            incomeByCategory = totalsByCategory(today, TxType.INCOME),
+            spendingByCategory = totalsByCategory(today, TxType.EXPENSE),
+            transactions = today,
+        )
+    }
 
     fun year(year: Int, all: List<Txn>): YearSummary {
         val rows = counted(all)

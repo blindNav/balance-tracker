@@ -135,4 +135,29 @@ class BalanceCalculatorTest {
         assertEquals(5_800_000L, next.opening)
         assertEquals(5_800_000L - 9_999_999, next.closing)
     }
+
+    @Test
+    fun day_summary_has_opening_closing_and_categories() {
+        val txns = listOf(
+            tx("2026-01-01", 2_000_000, TxType.INCOME, category = 1),
+            tx("2026-01-05", 30_000, category = 10, time = "07:30"),
+            tx("2026-01-05", 120_000, category = 11, time = "12:15"),
+            tx("2026-01-05", 45_000, category = 10, time = "19:00"),
+            tx("2026-01-05", 500_000, excluded = true),
+            tx("2026-01-06", 99_000),
+        )
+        val d = calc.day(LocalDate.parse("2026-01-05"), txns)!!
+        assertEquals(3_000_000, d.opening)
+        assertEquals(195_000, d.spending)
+        assertEquals(0, d.income)
+        assertEquals(2_805_000, d.closing)
+        assertEquals(mapOf<Long?, Long>(10L to 75_000, 11L to 120_000), d.spendingByCategory)
+        assertEquals(listOf(30_000L, 120_000L, 45_000L), d.transactions.map { it.amount })
+
+        // a day without transactions keeps the balance
+        val empty = calc.day(LocalDate.parse("2026-01-04"), txns)!!
+        assertEquals(3_000_000, empty.opening)
+        assertEquals(empty.opening, empty.closing)
+        assertNull(calc.day(LocalDate.parse("2025-12-31"), txns))
+    }
 }

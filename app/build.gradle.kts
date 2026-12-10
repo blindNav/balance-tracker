@@ -18,8 +18,8 @@ android {
         applicationId = "app.balancetracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     /*
@@ -128,7 +128,7 @@ androidComponents {
         val cap = variant.name.replaceFirstChar { it.uppercase() }
         val verify = tasks.register<VerifyPermissionsTask>("verify${cap}Permissions") {
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
-            allowed.set(emptyList())
+            allowed.set(listOf("android.permission.INTERNET"))
             applicationId.set(variant.applicationId)
         }
         tasks.matching { it.name == "assemble$cap" || it.name == "check" }

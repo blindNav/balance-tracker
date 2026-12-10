@@ -22,10 +22,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.balancetracker.appContainer
 import app.balancetracker.ui.categories.CategoriesScreen
+import app.balancetracker.ui.day.DayScreen
 import app.balancetracker.ui.onboarding.OnboardingScreen
 import app.balancetracker.ui.settings.SettingsScreen
 import app.balancetracker.ui.theme.BalanceTheme
 import app.balancetracker.ui.txn.TxnEditScreen
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,10 +46,14 @@ object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val CATEGORIES = "categories"
-    const val TXN = "txn?id={id}"
+    const val TXN = "txn?id={id}&date={date}"
+    const val DAY = "day/{date}"
 
-    /** id = null → add a new transaction. */
-    fun txn(id: Long? = null) = if (id == null) "txn" else "txn?id=$id"
+    /** id = null → add a new transaction (on [date] if given, else now). */
+    fun txn(id: Long? = null, date: LocalDate? = null) =
+        "txn?id=${id ?: -1}&date=${date?.toEpochDay() ?: Long.MIN_VALUE}"
+
+    fun day(date: LocalDate) = "day/${date.toEpochDay()}"
 }
 
 @Composable
@@ -79,14 +85,27 @@ private fun AppNav(startDestination: String) {
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onAdd = { nav.navigate(Routes.txn()) },
                 onOpenTxn = { nav.navigate(Routes.txn(it)) },
+                onOpenDay = { nav.navigate(Routes.day(it)) },
+            )
+        }
+        composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.LongType })) { entry ->
+            DayScreen(
+                initialEpochDay = entry.arguments?.getLong("date") ?: LocalDate.now().toEpochDay(),
+                onBack = { nav.popBackStack() },
+                onOpenTxn = { nav.navigate(Routes.txn(it)) },
+                onAdd = { nav.navigate(Routes.txn(date = it)) },
             )
         }
         composable(
             Routes.TXN,
-            arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+            arguments = listOf(
+                navArgument("id") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("date") { type = NavType.LongType; defaultValue = Long.MIN_VALUE },
+            ),
         ) { entry ->
             val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
-            TxnEditScreen(id = id, onBack = { nav.popBackStack() })
+            val date = entry.arguments?.getLong("date")?.takeIf { it != Long.MIN_VALUE }?.let(LocalDate::ofEpochDay)
+            TxnEditScreen(id = id, presetDate = date, onBack = { nav.popBackStack() })
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(

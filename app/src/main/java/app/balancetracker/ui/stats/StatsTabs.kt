@@ -1,6 +1,5 @@
 package app.balancetracker.ui.stats
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,11 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,13 +42,14 @@ import app.balancetracker.data.stats.MonthSummary
 import app.balancetracker.ui.StatsViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.SectionCard
+import app.balancetracker.ui.formatCompact
 import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.home.MoneyLine
-import app.balancetracker.ui.home.TxnRow
 import app.balancetracker.ui.home.tabContentPadding
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -61,7 +59,7 @@ private val dayFmt = DateTimeFormatter.ofPattern("EEE dd/MM", Locale.ENGLISH)
 
 /** Month sheet: header (Excel row 4), category totals (row 40), daily rows with running balance. */
 @Composable
-fun MonthTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
+fun MonthTab(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
     val vm = appViewModel { StatsViewModel(it) }
     val month by vm.selectedMonth.collectAsStateWithLifecycle()
     val state by vm.month.collectAsStateWithLifecycle()
@@ -84,12 +82,12 @@ fun MonthTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         when {
             !state.loaded -> item { Loading() }
             s == null -> item { BeforeStart(startDay) }
-            else -> monthContent(s, categories, onOpenTxn)
+            else -> monthContent(s, categories, onOpenDay)
         }
     }
 }
 
-private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Category>, onOpenTxn: (Long) -> Unit) {
+private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Category>, onOpenDay: (LocalDate) -> Unit) {
     item {
         SectionCard("Summary") {
             MoneyLine("Opening balance", s.opening, MaterialTheme.colorScheme.onSurface)
@@ -100,21 +98,71 @@ private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Ca
             MoneyLine("Remaining balance", s.closing, MaterialTheme.colorScheme.primary)
         }
     }
+    item { MonthCalendar(s, onOpenDay) }
     item { CategoryBreakdown("Spending by category", s.spendingByCategory, s.spending, categories, ExpenseColor) }
     if (s.incomeByCategory.isNotEmpty()) {
         item { CategoryBreakdown("Income by category", s.incomeByCategory, s.income, categories, IncomeColor) }
     }
     item { Text("Daily", style = MaterialTheme.typography.titleMedium) }
     if (s.days.isEmpty()) item { Text("No transactions this month.") }
-    items(s.days, key = { it.date.toEpochDay() }) { day -> DayItem(day, categories, onOpenTxn) }
+    items(s.days, key = { it.date.toEpochDay() }) { day -> DayItem(day, onOpenDay) }
+}
+
+/** Calendar with each day's spending; tap a day to see what was spent. */
+@Composable
+private fun MonthCalendar(s: MonthSummary, onOpenDay: (LocalDate) -> Unit) {
+    val byDate = s.days.associateBy { it.date }
+    val first = s.month.atDay(1)
+    val blanks = first.dayOfWeek.value - 1 // Monday first
+    val cells = List(blanks) { null } + (1..s.month.lengthOfMonth()).map { s.month.atDay(it) }
+    val today = LocalDate.now()
+    SectionCard("Calendar") {
+        Row(Modifier.fillMaxWidth()) {
+            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {
+                Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            }
+        }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { date ->
+                    Box(Modifier.weight(1f)) { if (date != null) CalendarCell(date, byDate[date], date == today, onOpenDay) }
+                }
+                repeat(7 - week.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 @Composable
-private fun DayItem(day: DayRow, categories: Map<Long, Category>, onOpenTxn: (Long) -> Unit) {
-    var open by rememberSaveable(day.date.toEpochDay()) { mutableStateOf(false) }
+private fun CalendarCell(date: LocalDate, day: DayRow?, isToday: Boolean, onOpenDay: (LocalDate) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(2.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(if (isToday) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .clickable { onOpenDay(date) }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            day?.spending?.takeIf { it > 0 }?.let { formatCompact(it) } ?: " ",
+            style = MaterialTheme.typography.labelSmall,
+            color = ExpenseColor,
+            maxLines = 1,
+        )
+        if (day != null && day.income > 0) {
+            Text("+" + formatCompact(day.income), style = MaterialTheme.typography.labelSmall, color = IncomeColor, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun DayItem(day: DayRow, onOpenDay: (LocalDate) -> Unit) {
     Column {
         ListItem(
-            modifier = Modifier.clickable { open = !open },
+            modifier = Modifier.clickable { onOpenDay(day.date) },
             supportingContent = {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (day.income > 0) Text("+" + formatVnd(day.income), color = IncomeColor)
@@ -128,13 +176,6 @@ private fun DayItem(day: DayRow, categories: Map<Long, Category>, onOpenTxn: (Lo
                 }
             },
         ) { Text(dayFmt.format(day.date) + "  ·  ${day.transactions.size} item" + if (day.transactions.size > 1) "s" else "") }
-        AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 16.dp)) {
-                day.transactions.forEach { t ->
-                    TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) })
-                }
-            }
-        }
         HorizontalDivider()
     }
 }
@@ -198,7 +239,7 @@ fun YearTab(padding: PaddingValues, onOpenMonth: (YearMonth) -> Unit) {
 }
 
 @Composable
-private fun CategoryBreakdown(
+fun CategoryBreakdown(
     title: String,
     totals: Map<Long?, Long>,
     sum: Long,
@@ -232,10 +273,16 @@ private fun CategoryBreakdown(
 }
 
 @Composable
-private fun PeriodPicker(label: String, onPrev: () -> Unit, onNext: () -> Unit) {
+fun PeriodPicker(label: String, onPrev: () -> Unit, onNext: () -> Unit, onLabelClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous") }
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(
+            label,
+            Modifier.weight(1f).then(if (onLabelClick != null) Modifier.clickable(onClick = onLabelClick) else Modifier),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            color = if (onLabelClick != null) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        )
         IconButton(onClick = onNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next") }
     }
 }

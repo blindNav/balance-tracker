@@ -59,6 +59,7 @@ import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.parseAmount
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -70,24 +71,24 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Add a transaction (id == null) or edit / delete an existing one. */
 @Composable
-fun TxnEditScreen(id: Long?, onBack: () -> Unit) {
+fun TxnEditScreen(id: Long?, presetDate: LocalDate? = null, onBack: () -> Unit) {
     val vm = appViewModel { TxnEditViewModel(it, id) }
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     if (!loaded) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    TxnForm(vm, vm.original, onBack)
+    TxnForm(vm, vm.original, presetDate, onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TxnForm(vm: TxnEditViewModel, original: Txn?, onBack: () -> Unit) {
+private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?, onBack: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val categories by vm.categories.collectAsStateWithLifecycle()
 
     val startDt = original?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.timestamp), zone) }
-        ?: LocalDateTime.now().withSecond(0).withNano(0)
+        ?: LocalDateTime.now().withSecond(0).withNano(0).let { now -> presetDate?.let { now.with(it) } ?: now }
 
     var type by rememberSaveable { mutableStateOf(original?.type ?: TxType.EXPENSE) }
     var amountText by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
@@ -151,6 +152,13 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, onBack: () -> Unit) {
                 onValueChange = { v -> amountText = v.filter(Char::isDigit).take(15) },
                 label = { Text("Amount (VND)") },
                 supportingText = { Text(amount?.let(::formatVnd) ?: "Enter the amount") },
+                // VND amounts nearly always end in thousands: one tap adds "000"
+                trailingIcon = {
+                    TextButton(
+                        enabled = amountText.isNotEmpty() && amountText.length <= 12,
+                        onClick = { amountText += "000" },
+                    ) { Text("000") }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),

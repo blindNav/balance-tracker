@@ -1,5 +1,6 @@
 package app.balancetracker.ui
 
+import androidx.core.net.toUri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
@@ -16,8 +17,10 @@ import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Totals
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.stats.BalanceCalculator
+import app.balancetracker.data.stats.DaySummary
 import app.balancetracker.data.stats.MonthSummary
 import app.balancetracker.data.stats.YearSummary
+import app.balancetracker.update.UpdateResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -68,6 +71,16 @@ class HomeViewModel(c: AppContainer) : ViewModel() {
         .filterNotNull()
         .flatMapLatest { s -> txnDao.observeNetSince(s.initialBalanceStartMillis).map { net -> s.initialBalance?.plus(net) } }
         .stateIn(viewModelScope, whileSubscribed, null)
+
+    /** Income / spending of today. */
+    val today: StateFlow<Totals> = run {
+        val zone = ZoneId.systemDefault()
+        val d = LocalDate.now()
+        txnDao.observeTotals(
+            d.atStartOfDay(zone).toInstant().toEpochMilli(),
+            d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+        ).stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
+    }
 
     /** Income / spending of the current calendar month. */
     val thisMonth: StateFlow<Totals> = run {
@@ -159,6 +172,42 @@ class StatsViewModel(c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, whileSubscribed, emptyMap())
 }
 
+/** One day: what was spent / received, balance before and after. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DayViewModel(c: AppContainer, initialEpochDay: Long) : ViewModel() {
+    private val txnDao = c.db.txnDao()
+    private val _date = MutableStateFlow(LocalDate.ofEpochDay(initialEpochDay))
+    val date: StateFlow<LocalDate> = _date.asStateFlow()
+
+    fun setDate(d: LocalDate) { _date.value = d }
+
+    data class DayState(
+        val loaded: Boolean,
+        /** null before the starting date or without an initial balance. */
+        val summary: DaySummary?,
+        /** Every transaction of the day, including own transfers (not counted). */
+        val all: List<Txn>,
+        val startEpochDay: Long?,
+    )
+
+    val state: StateFlow<DayState> = combine(c.settingsStore.settings, _date) { s, d -> s to d }
+        .flatMapLatest { (s, d) ->
+            val zone = ZoneId.systemDefault()
+            val from = d.atStartOfDay(zone).toInstant().toEpochMilli()
+            val to = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            combine(txnDao.observeCountedSince(s.initialBalanceStartMillis), txnDao.observeBetween(from, to)) { counted, dayRows ->
+                val calc = s.initialBalance?.let { BalanceCalculator(it, LocalDate.ofEpochDay(s.initialBalanceEpochDay), zone) }
+                DayState(true, calc?.day(d, counted), dayRows, s.initialBalanceEpochDay)
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, whileSubscribed, DayState(false, null, emptyList(), null))
+
+    val categories: StateFlow<Map<Long, Category>> = c.db.categoryDao().observeAll()
+        .map { list -> list.associateBy { it.id } }
+        .stateIn(viewModelScope, whileSubscribed, emptyMap())
+}
+
 /** Backup to / restore from a file picked with the system picker (e.g. Google Drive). */
 class BackupViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<AppSettings?> = c.settingsStore.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -183,7 +232,7 @@ class BackupViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun backupNow() {
-        settings.value?.backupUri?.let { viewModelScope.launch { backup(Uri.parse(it)) } }
+        settings.value?.backupUri?.let { viewModelScope.launch { backup(it.toUri()) } }
     }
 
     private suspend fun backup(uri: Uri) {
@@ -217,6 +266,18 @@ class BackupViewModel(private val c: AppContainer) : ViewModel() {
             .onFailure { _message.value = "Restore failed: ${it.message ?: it.javaClass.simpleName}" }
         _busy.value = false
     }
+}
+
+/** App version + update check against GitHub Releases. */
+class UpdateViewModel(private val c: AppContainer) : ViewModel() {
+    val installedVersion: String = c.appVersion
+    val result: StateFlow<UpdateResult?> = c.updateResult.asStateFlow()
+    val checking: StateFlow<Boolean> = c.updateChecking.asStateFlow()
+    val autoCheck: StateFlow<Boolean> = c.settingsStore.settings.map { it.autoUpdateCheck }
+        .stateIn(viewModelScope, whileSubscribed, true)
+
+    fun checkNow() { c.checkForUpdates() }
+    fun setAutoCheck(enabled: Boolean) = viewModelScope.launch { c.settingsStore.setAutoUpdateCheck(enabled) }
 }
 
 class CategoriesViewModel(c: AppContainer) : ViewModel() {

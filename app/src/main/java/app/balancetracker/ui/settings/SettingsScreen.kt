@@ -61,6 +61,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
 
             BackupSection()
 
+            UpdateSection()
+
             SectionCard("Data") {
                 Text(
                     "Categories →",
@@ -77,8 +79,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit) {
                     "• Data is stored only in this app's private storage on the phone " +
                         "(database balance.db + settings). Other apps cannot read it.\n" +
                         "• Uninstalling the app deletes it — keep a backup file.\n" +
-                        "• No permissions at all: no internet, no notifications, no SMS. " +
-                        "Backups go only to the file you choose.",
+                        "• Only permission: internet, used for one thing — asking GitHub if a newer " +
+                        "version exists. No data of yours is sent. No notification or SMS access.\n" +
+                        "• Backups go only to the file you choose.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

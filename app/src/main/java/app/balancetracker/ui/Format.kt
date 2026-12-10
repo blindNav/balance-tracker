@@ -23,3 +23,15 @@ fun formatEpochDay(epochDay: Long): String = dateFmt.format(LocalDate.ofEpochDay
 
 /** Keeps digits only: "1.000.000" → 1000000. */
 fun parseAmount(input: String): Long? = input.filter(Char::isDigit).takeIf { it.isNotEmpty() }?.toLongOrNull()
+
+/** Short form for small spaces (calendar cells): 45000 → "45k", 1500000 → "1.5M". */
+fun formatCompact(value: Long): String {
+    val a = abs(value)
+    fun trim(x: Double) = (if (x >= 100) "%.0f" else "%.1f").format(Locale.US, x).removeSuffix(".0")
+    val body = when {
+        a >= 1_000_000 -> trim(a / 1_000_000.0) + "M"
+        a >= 1_000 -> trim(a / 1_000.0) + "k"
+        else -> a.toString()
+    }
+    return (if (value < 0) "-" else "") + body
+}

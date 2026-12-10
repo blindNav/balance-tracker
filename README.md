@@ -1,21 +1,26 @@
 # Balance Tracker
 
+[![CI](https://github.com/blindNav/balance-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/blindNav/balance-tracker/actions/workflows/ci.yml)
+
 Android app to enter spending and income by hand and track the balance like
-`Personal_Balance_Tracker.xlsx`. No permissions at all; data stays on the phone.
+`Personal_Balance_Tracker.xlsx`. Data stays on the phone; the only permission is internet,
+used only to check GitHub for a newer version.
+
+**Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Status (v0.3.0)
+## Features (v0.4.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
-  "own transfer — not counted").
-- Tabs: **Home** (balance, this month, recent), **Month** (= Excel month sheet: opening, income,
-  spending, net, remaining; spending/income by category; daily rows with running balance),
-  **Year** (= Excel Summary: 12 months, annual totals, spending by category).
-- **Backup to Google Drive** (Settings): pick a file once with the system picker (choose Drive),
-  then "Back up now" rewrites it; optional auto backup; "Restore from file" (also in onboarding).
-- Updates keep data: fixed signing key + Room migration from v0.1.0 / v0.2.0 databases.
-- Removed in v0.2.0: automatic capture of TPBank Mobile notifications (Play Protect blocks sideloaded
-  apps with a notification listener). Old code: `archive/notification-capture-v0.1.0.tar.gz`.
+  "own transfer — not counted"); "000" button for amounts.
+- Tabs: **Home** (balance, today, this month, recent), **Month** (= Excel month sheet + a calendar
+  with each day's spending), **Year** (= Excel Summary).
+- **Day view**: balance before / after, spending by category and every transaction of any day.
+- **Backup to Google Drive** (Settings): one JSON file via the system file picker; "Back up now",
+  optional auto backup, "Restore from file" (also in onboarding).
+- **Update check** (Settings → App updates, and once a day on open): asks GitHub Releases for a
+  newer version and opens the APK download in the browser.
+- Updates keep data: fixed signing key + Room migrations. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Where the data is
 
@@ -24,7 +29,8 @@ Full design: [PLAN.md](PLAN.md).
 | Transactions, categories | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
 | Settings (initial balance, backup file) | `/data/data/app.balancetracker/files/datastore/settings.preferences_pb` |
 
-App-private storage: other apps can't read it, Android cloud backup is off (`allowBackup=false`),
+App-private storage: other apps can't read it, Google cloud backup is off (`allowBackup=false` +
+`data_extraction_rules.xml`),
 and uninstalling deletes it. The backup file (JSON) is the copy that survives.
 
 ## Updating the app without losing data
@@ -38,6 +44,32 @@ same and **versionCode** is higher. This project:
 - bumps `versionCode` in `app/build.gradle.kts` for every release.
 - never uses destructive Room migrations; every schema change gets a `Migration`
   (`data/db/AppDatabase.kt`).
+
+## CI and releases
+
+- **CI** (`.github/workflows/ci.yml`): on every push / PR runs unit tests, lint and a release build.
+- **Release** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` builds the APK signed with
+  the real key, checks the tag equals `versionName` and the certificate equals
+  `.github/signing-cert-sha256.txt`, then creates a GitHub release with
+  `balance-tracker-vX.Y.Z.apk`, `SHA256SUMS.txt` and the CHANGELOG section as notes.
+
+One-time setup — add these **repository secrets** (GitHub → Settings → Secrets and variables →
+Actions → New repository secret):
+
+| Secret | Value |
+|---|---|
+| `SIGNING_KEYSTORE_BASE64` | output of `base64 -w0 signing/release.keystore` |
+| `SIGNING_STORE_PASSWORD` | `storePassword` from `signing/keystore.properties` |
+| `SIGNING_KEY_ALIAS` | `keyAlias` from `signing/keystore.properties` |
+| `SIGNING_KEY_PASSWORD` | `keyPassword` from `signing/keystore.properties` |
+
+To publish a version:
+
+1. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`.
+2. Add a `## X.Y.Z — date` section to `CHANGELOG.md`.
+3. Commit, then `git tag vX.Y.Z && git push origin main vX.Y.Z`.
+
+The app's update check finds the new release within a day (or at once with "Check for updates").
 
 ## Build
 
@@ -59,10 +91,11 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 
 | Guard | Where |
 |---|---|
-| Merged manifest has no permissions and no notification-listener / accessibility service | `verify<Variant>Permissions` task in `app/build.gradle.kts` (runs with `assemble*` and `check`) |
-| No notification-listener, SMS, accessibility, screen-capture or network code | `app/src/test/.../SourceGuardTest.kt` |
+| Merged manifest has only INTERNET and no notification-listener / accessibility service | `verify<Variant>Permissions` task in `app/build.gradle.kts` (runs with `assemble*` and `check`) |
+| No notification-listener, SMS, accessibility or screen-capture code; network code only in `update/UpdateChecker.kt` and only to GitHub | `app/src/test/.../SourceGuardTest.kt` |
 | Month / year numbers follow the Excel rules | `BalanceCalculatorTest` |
 | Backup file round-trips, rejects other files | `BackupCodecTest` |
+| Version compare, GitHub release parsing | `UpdateCheckerTest` |
 
 ## Build notes
 

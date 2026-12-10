@@ -1,6 +1,6 @@
 package app.balancetracker.ui.settings
 
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,7 +125,7 @@ private fun rememberDisplayName(uri: String?): String? {
         value = uri?.let {
             withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.query(Uri.parse(it), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    context.contentResolver.query(it.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
                 }.getOrNull()
             }

@@ -54,6 +54,10 @@ interface TxnDao {
     @Query("SELECT * FROM transactions WHERE excluded = 0 AND timestamp >= :fromMillis ORDER BY timestamp, id")
     fun observeCountedSince(fromMillis: Long): Flow<List<Txn>>
 
+    /** All rows in [fromMillis, toMillis), including excluded ones (for the day view). */
+    @Query("SELECT * FROM transactions WHERE timestamp >= :fromMillis AND timestamp < :toMillis ORDER BY timestamp, id")
+    fun observeBetween(fromMillis: Long, toMillis: Long): Flow<List<Txn>>
+
     @Query("SELECT * FROM transactions ORDER BY id")
     suspend fun getAll(): List<Txn>
 
