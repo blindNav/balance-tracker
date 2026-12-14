@@ -4,6 +4,7 @@ import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.stats.BalanceCalculator
+import app.balancetracker.data.stats.year
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

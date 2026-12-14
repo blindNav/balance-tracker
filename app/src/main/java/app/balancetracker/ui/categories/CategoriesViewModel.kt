@@ -17,7 +17,7 @@ class CategoriesViewModel(private val c: AppContainer) : ViewModel() {
     private val dao = c.db.categoryDao()
 
     /** All categories, archived ones included (shown greyed). */
-    val categories: StateFlow<List<Category>> = dao.observeAll().stateIn(viewModelScope, whileSubscribed, emptyList())
+    val categories: StateFlow<List<Category>> = c.categories.stateIn(viewModelScope, whileSubscribed, emptyList())
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -67,5 +67,4 @@ class CategoriesViewModel(private val c: AppContainer) : ViewModel() {
         onDone()
     }
 
-    suspend fun usage(cat: Category): Int = dao.usage(cat.id)
 }

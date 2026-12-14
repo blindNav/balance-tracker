@@ -1,10 +1,11 @@
 package app.balancetracker.data.stats
 
+import app.balancetracker.data.BalanceStart
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.startMillis
 import java.time.Instant
 import java.time.LocalDate
-import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -61,10 +62,10 @@ data class YearSummary(
     val incomeByCategory: Map<Long?, Long>,
     val spendingByCategory: Map<Long?, Long>,
 ) {
-    private val tracked get() = months.filterNotNull()
+    private val tracked: List<MonthSummary> = months.filterNotNull()
     val opening: Long? get() = tracked.firstOrNull()?.opening
-    val income: Long get() = tracked.sumOf { it.income }
-    val spending: Long get() = tracked.sumOf { it.spending }
+    val income: Long = tracked.sumOf { it.income }
+    val spending: Long = tracked.sumOf { it.spending }
     val net: Long get() = income - spending
 
     /** Excel: annual closing = December closing. */
@@ -72,11 +73,33 @@ data class YearSummary(
 }
 
 /**
+ * Where the rows of one period are and what comes before it, as epoch millis: the period's rows
+ * are in [fromMillis, toMillis); its opening balance needs the net of [startMillis, fromMillis).
+ * Not clamped to the start date (an empty range simply sums to 0).
+ */
+data class StatsRange(val startMillis: Long, val fromMillis: Long, val toMillis: Long)
+
+/**
+ * Input for one period: [netBefore] = income − spending of counted rows in
+ * [StatsRange.startMillis, StatsRange.fromMillis); [rows] = every row of the period, ordered by
+ * timestamp then id. Rows may include own transfers and days before the start date: the
+ * calculator leaves those out.
+ */
+data class PeriodData(val netBefore: Long, val rows: List<Txn>)
+
+/** null when no initial balance is set. */
+fun BalanceStart.calculator(zone: ZoneId): BalanceCalculator? =
+    initialBalance?.let { BalanceCalculator(it, startDate, zone) }
+
+/**
  * Same calculation as Personal_Balance_Tracker.xlsx, with the app's rules:
  * - Starts from [initialBalance] on [startDate]; earlier transactions are ignored.
  * - Excluded transactions (own-account transfers) are ignored everywhere.
  * - Opening balance chains month to month and across years.
  * - The Excel "Gas" column bug (day-2 spending counted twice) is not copied.
+ *
+ * Works on one period at a time ([PeriodData] from StatsRepository): the opening balance comes
+ * from an SQL sum, so the cost is one pass over the period's rows, not over all history.
  */
 class BalanceCalculator(
     private val initialBalance: Long,
@@ -85,80 +108,109 @@ class BalanceCalculator(
 ) {
     private val startMonth: YearMonth = YearMonth.from(startDate)
 
-    private fun Txn.date(): LocalDate = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+    fun dayRange(date: LocalDate): StatsRange = range(date, date.plusDays(1))
 
-    private fun Txn.signed(): Long = if (type == TxType.INCOME) amount else -amount
+    fun monthRange(month: YearMonth): StatsRange = range(month.atDay(1), month.plusMonths(1).atDay(1))
 
-    private fun counted(all: List<Txn>): List<Pair<LocalDate, Txn>> =
-        all.asSequence()
-            .filterNot { it.excluded }
-            .map { it.date() to it }
-            .filter { (d, _) -> !d.isBefore(startDate) }
-            .sortedWith(compareBy({ it.first }, { it.second.timestamp }, { it.second.id }))
-            .toList()
+    fun yearRange(year: Int): StatsRange = range(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1))
 
-    /** null when [month] is before the starting month. */
-    fun month(month: YearMonth, all: List<Txn>): MonthSummary? = monthOf(month, counted(all))
+    private fun range(first: LocalDate, end: LocalDate) =
+        StatsRange(startDate.startMillis(zone), first.startMillis(zone), end.startMillis(zone))
+
+    /** Local date of a counted row; null = own transfer or before the starting date. */
+    private fun countedDate(t: Txn): LocalDate? {
+        if (t.excluded) return null
+        val d = Instant.ofEpochMilli(t.timestamp).atZone(zone).toLocalDate()
+        return if (d.isBefore(startDate)) null else d
+    }
 
     /** null when [date] is before the starting date. */
-    fun day(date: LocalDate, all: List<Txn>): DaySummary? {
+    fun day(date: LocalDate, data: PeriodData): DaySummary? {
         if (date.isBefore(startDate)) return null
-        val rows = counted(all)
-        val opening = initialBalance + rows.filter { (d, _) -> d.isBefore(date) }.sumOf { it.second.signed() }
-        val today = rows.filter { (d, _) -> d == date }.map { it.second }
-        return DaySummary(
-            date = date,
-            opening = opening,
-            income = today.filter { it.type == TxType.INCOME }.sumOf { it.amount },
-            spending = today.filter { it.type == TxType.EXPENSE }.sumOf { it.amount },
-            incomeByCategory = totalsByCategory(today, TxType.INCOME),
-            spendingByCategory = totalsByCategory(today, TxType.EXPENSE),
-            transactions = today,
-        )
+        val totals = Totals()
+        val txns = ArrayList<Txn>()
+        for (t in data.rows) {
+            if (countedDate(t) != date) continue
+            txns += t
+            totals.add(t)
+        }
+        return DaySummary(date, initialBalance + data.netBefore, totals.income, totals.spending, totals.incomeByCategory, totals.spendingByCategory, txns)
     }
 
-    fun year(year: Int, all: List<Txn>): YearSummary {
-        val rows = counted(all)
-        val months = Month.entries.map { m -> monthOf(YearMonth.of(year, m), rows) }
-        val tracked = months.filterNotNull()
-        return YearSummary(
-            year = year,
-            months = months,
-            incomeByCategory = mergeTotals(tracked.map { it.incomeByCategory }),
-            spendingByCategory = mergeTotals(tracked.map { it.spendingByCategory }),
-        )
-    }
-
-    private fun monthOf(month: YearMonth, rows: List<Pair<LocalDate, Txn>>): MonthSummary? {
+    /** null when [month] is before the starting month. */
+    fun month(month: YearMonth, data: PeriodData): MonthSummary? {
         if (month.isBefore(startMonth)) return null
-        val first = month.atDay(1)
-        val opening = initialBalance + rows.filter { (d, _) -> d.isBefore(first) }.sumOf { it.second.signed() }
-        val inMonth = rows.filter { (d, _) -> YearMonth.from(d) == month }.map { it.second }
+        val b = Buckets(1)
+        for (t in data.rows) {
+            val d = countedDate(t) ?: continue
+            if (d.year == month.year && d.month == month.month) b.add(0, d, t)
+        }
+        return b.month(0, month, initialBalance + data.netBefore)
+    }
 
-        var running = opening
-        val days = inMonth.groupBy { it.date() }.toSortedMap().map { (date, txns) ->
-            val income = txns.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-            val spending = txns.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
-            running += income - spending
-            DayRow(date, income, spending, running, txns)
+    fun year(year: Int, data: PeriodData): YearSummary {
+        val b = Buckets(12)
+        val totals = Totals()
+        for (t in data.rows) {
+            val d = countedDate(t) ?: continue
+            if (d.year != year) continue
+            b.add(d.monthValue - 1, d, t)
+            totals.add(t)
+        }
+        var opening = initialBalance + data.netBefore // chains month to month
+        val months = List(12) { i ->
+            val ym = YearMonth.of(year, i + 1)
+            if (ym.isBefore(startMonth)) null else b.month(i, ym, opening).also { opening = it.closing }
+        }
+        return YearSummary(year, months, totals.incomeByCategory, totals.spendingByCategory)
+    }
+
+    /** Income / spending and per-category totals; categories keep the order rows first used them. */
+    private class Totals {
+        var income = 0L
+        var spending = 0L
+        val incomeByCategory = LinkedHashMap<Long?, Long>()
+        val spendingByCategory = LinkedHashMap<Long?, Long>()
+
+        fun add(t: Txn) {
+            if (t.type == TxType.INCOME) {
+                income += t.amount
+                incomeByCategory.merge(t.categoryId, t.amount, Long::plus)
+            } else {
+                spending += t.amount
+                spendingByCategory.merge(t.categoryId, t.amount, Long::plus)
+            }
+        }
+    }
+
+    private class DayAcc(val date: LocalDate) {
+        val totals = Totals()
+        val txns = ArrayList<Txn>()
+    }
+
+    /** [months] × 31 day slots plus per-month totals, filled in row order. */
+    private class Buckets(months: Int) {
+        private val days = arrayOfNulls<DayAcc>(months * 31)
+        private val monthTotals = Array(months) { Totals() }
+
+        fun add(m: Int, d: LocalDate, t: Txn) {
+            val i = m * 31 + d.dayOfMonth - 1
+            val acc = days[i] ?: DayAcc(d).also { days[i] = it }
+            acc.txns += t
+            acc.totals.add(t)
+            monthTotals[m].add(t)
         }
 
-        return MonthSummary(
-            month = month,
-            opening = opening,
-            income = inMonth.filter { it.type == TxType.INCOME }.sumOf { it.amount },
-            spending = inMonth.filter { it.type == TxType.EXPENSE }.sumOf { it.amount },
-            incomeByCategory = totalsByCategory(inMonth, TxType.INCOME),
-            spendingByCategory = totalsByCategory(inMonth, TxType.EXPENSE),
-            days = days,
-        )
+        fun month(m: Int, ym: YearMonth, opening: Long): MonthSummary {
+            var running = opening
+            val rows = ArrayList<DayRow>()
+            for (i in m * 31 until m * 31 + 31) {
+                val a = days[i] ?: continue
+                running += a.totals.income - a.totals.spending
+                rows += DayRow(a.date, a.totals.income, a.totals.spending, running, a.txns)
+            }
+            val t = monthTotals[m]
+            return MonthSummary(ym, opening, t.income, t.spending, t.incomeByCategory, t.spendingByCategory, rows)
+        }
     }
-
-    private fun totalsByCategory(txns: List<Txn>, type: TxType): Map<Long?, Long> =
-        txns.filter { it.type == type }
-            .groupBy { it.categoryId }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-
-    private fun mergeTotals(maps: List<Map<Long?, Long>>): Map<Long?, Long> =
-        buildMap { maps.forEach { m -> m.forEach { (k, v) -> merge(k, v, Long::plus) } } }
 }

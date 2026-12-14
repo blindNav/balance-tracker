@@ -180,4 +180,24 @@ class AppFlowTest {
         while (notes().isEmpty() && SystemClock.uptimeMillis() < deadline) Thread.sleep(50)
         assertEquals(listOf<String?>("Salary"), notes())
     }
+
+    /** Rotation recreates the activity: an open category dialog and what was typed in it stay. */
+    @Test
+    fun category_dialog_survives_rotation() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.onNodeWithText("Categories and budgets →").performScrollTo().performClick()
+        waitFor("Food")
+        click("Food")
+        waitFor("Edit category")
+        field("Monthly budget (optional)").performTextInput("40000")
+        waitFor("40.000 ₫")
+
+        scenario!!.recreate()
+
+        waitFor("Edit category")
+        waitFor("40.000 ₫")
+        click("Save")
+        waitFor("Budget 40.000 ₫ / month")
+    }
 }

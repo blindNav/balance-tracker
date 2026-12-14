@@ -1,36 +1,42 @@
 package app.balancetracker
 
-import androidx.core.net.toUri
 import android.app.Application
 import android.content.Context
+import androidx.core.net.toUri
+import androidx.room.withTransaction
 import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.SettingsStore
 import app.balancetracker.data.Today
+import app.balancetracker.data.backup.AutoBackup
 import app.balancetracker.data.backup.BackupCodec
 import app.balancetracker.data.backup.BackupRepository
-import app.balancetracker.data.db.Txn
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.merge
-import app.balancetracker.data.export.ExportRepository
 import app.balancetracker.data.db.AppDatabase
+import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Txn
+import app.balancetracker.data.export.ExportRepository
+import app.balancetracker.data.recurring.RecurringPlanner
+import app.balancetracker.data.stats.StatsRepository
+import app.balancetracker.reminder.Reminder
 import app.balancetracker.update.UpdateChecker
 import app.balancetracker.update.UpdateResult
+import app.balancetracker.update.UpdateSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.room.withTransaction
-import app.balancetracker.data.recurring.RecurringPlanner
-import app.balancetracker.reminder.Reminder
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -41,7 +47,16 @@ class AppContainer(private val context: Context) {
     val settingsStore = SettingsStore(context)
     val appVersion: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
     val backup = BackupRepository(context.applicationContext, db, settingsStore, appVersion)
-    val export = ExportRepository(context.applicationContext, db, settingsStore)
+    val stats = StatsRepository(db)
+    val export = ExportRepository(context.applicationContext, db, settingsStore, stats)
+
+    /**
+     * All categories (archived too), one Room observer shared by every screen. Stopped 5 s after
+     * the last screen stops collecting; the cached list is then dropped so nobody sees a stale one.
+     */
+    val categories: SharedFlow<List<Category>> = db.categoryDao().observeAll()
+        .shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+    val categoriesById: Flow<Map<Long, Category>> = categories.map { list -> list.associateBy { it.id } }
 
     val updateChecker = UpdateChecker(appVersion)
 
@@ -54,19 +69,6 @@ class AppContainer(private val context: Context) {
     /** Result of the last update check in this app session; null = not checked yet. */
     val updateResult = MutableStateFlow<UpdateResult?>(null)
     val updateChecking = MutableStateFlow(false)
-
-    /** Last auto-backup failure, shown in Settings; null = OK. */
-    val autoBackupError = MutableStateFlow<String?>(null)
-
-    init {
-        appScope.launch(Dispatchers.IO) {
-            val dao = db.categoryDao()
-            if (dao.count() == 0) dao.insertAll(SeedCategories.all)
-            applyRecurringNow()
-        }
-        startAutoBackup()
-        keepReminderScheduled()
-    }
 
     /** Re-arm (or cancel) the daily reminder whenever its settings change, and on app start. */
     private fun keepReminderScheduled() = appScope.launch {
@@ -100,10 +102,12 @@ class AppContainer(private val context: Context) {
     /**
      * The app came (back) to the foreground. The process may have been alive since yesterday:
      * move "today" forward and add repeating transactions that became due meanwhile.
+     * Also re-arm the reminder if the time zone changed: the armed alarm points at the old hour.
      */
     fun onForeground() {
         today.refresh()
         applyRecurring()
+        appScope.launch { Reminder.rescheduleIfZoneChanged(context, settingsStore.settings.first()) }
     }
 
     /** Deletes [txn] and keeps it for [undoDelete]. */
@@ -125,10 +129,16 @@ class AppContainer(private val context: Context) {
     /** Manual check (Settings button). */
     fun checkForUpdates() = appScope.launch { runCheck() }
 
-    /** On app open: at most once a day, only if the user did not turn it off. */
+    /** Last automatic check attempt in this process (a failed check does not count as done). */
+    @Volatile private var lastAutoAttemptMillis = 0L
+
+    /** On app open; see [UpdateSchedule.autoCheckDue]. */
     fun autoCheckForUpdates() = appScope.launch {
         val s = settingsStore.settings.first()
-        if (s.autoUpdateCheck && System.currentTimeMillis() - s.lastUpdateCheckMillis > 24 * 60 * 60 * 1000L) runCheck()
+        val now = System.currentTimeMillis()
+        if (!UpdateSchedule.autoCheckDue(s.autoUpdateCheck, s.lastUpdateCheckMillis, lastAutoAttemptMillis, now)) return@launch
+        lastAutoAttemptMillis = now
+        runCheck()
     }
 
     private val checkMutex = Mutex()
@@ -146,32 +156,36 @@ class AppContainer(private val context: Context) {
         }
     }
 
-    /**
-     * While the app is running: rewrite the backup file 3 s after the last change to anything the
-     * file stores (every table in [BackupCodec.TABLES] and the settings in it).
-     */
-    @OptIn(FlowPreview::class)
-    private fun startAutoBackup() = appScope.launch {
-        settingsStore.settings
-            .map { if (it.autoBackup) it.backupUri else null }
-            .distinctUntilChanged()
-            .collectLatest { uri ->
-                if (uri == null) return@collectLatest
-                val tableChanges = db.invalidationTracker
-                    .createFlow(*BackupCodec.TABLES.toTypedArray(), emitInitialState = false)
-                    .map { }
-                val settingsChanges = settingsStore.settings
-                    .map { Triple(it.currency, it.initialBalance, it.initialBalanceEpochDay) }
-                    .distinctUntilChanged()
-                    .drop(1) // the values at start are not a change
-                    .map { }
-                merge(tableChanges, settingsChanges)
-                    .debounce(3_000)
-                    .collect {
-                        autoBackupError.value = runCatching { backup.backupTo(uri.toUri()) }
-                            .exceptionOrNull()?.let { e -> e.message ?: e.javaClass.simpleName }
-                    }
-            }
+    /** While the app is running: rewrite the backup file a few seconds after each change to what it stores. */
+    private val autoBackup = AutoBackup(
+        target = settingsStore.settings.map { if (it.autoBackup) it.backupUri else null },
+        changes = {
+            val tableChanges = db.invalidationTracker
+                .createFlow(*BackupCodec.TABLES.toTypedArray(), emitInitialState = false)
+                .map { }
+            val settingsChanges = settingsStore.settings
+                .map { Triple(it.currency, it.initialBalance, it.initialBalanceEpochDay) }
+                .distinctUntilChanged()
+                .drop(1) // the values at start are not a change
+                .map { }
+            merge(tableChanges, settingsChanges)
+        },
+        write = { uri -> backup.backupTo(uri.toUri()) },
+    )
+
+    /** Last auto-backup failure, shown in Settings; null = OK. */
+    val autoBackupError: StateFlow<String?> = autoBackup.error
+
+    // Last in the class: the coroutines started here use properties declared above, which must be set first.
+    init {
+        appScope.launch(Dispatchers.IO) {
+            val dao = db.categoryDao()
+            if (dao.count() == 0) dao.insertAll(SeedCategories.all)
+            // At start and at every new day (also at midnight while the app stays open).
+            today.date.collect { applyRecurringNow() }
+        }
+        appScope.launch { autoBackup.run() }
+        keepReminderScheduled()
     }
 }
 

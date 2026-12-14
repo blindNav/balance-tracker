@@ -2,6 +2,7 @@ package app.balancetracker.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class FormatTest {
     @Test
@@ -26,5 +27,11 @@ class FormatTest {
     fun parse_amount_keeps_digits() {
         assertEquals(1_000_000L, parseAmount("1.000.000"))
         assertEquals(null, parseAmount("abc"))
+    }
+
+    @Test
+    fun dates_are_day_month_year() {
+        assertEquals("05/01/2026", formatDate(LocalDate.of(2026, 1, 5)))
+        assertEquals("14/12/2026", formatEpochDay(LocalDate.of(2026, 12, 14).toEpochDay()))
     }
 }

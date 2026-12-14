@@ -16,7 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.balancetracker.ui.SettingsViewModel
+import app.balancetracker.ui.settings.SettingsViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.InitialBalanceForm
 import app.balancetracker.ui.components.SectionCard

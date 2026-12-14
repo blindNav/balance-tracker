@@ -29,11 +29,15 @@ sealed interface UpdateResult {
  * The ONLY network code in the app (enforced by SourceGuardTest).
  * Sends one GET to the public GitHub API: no account, no app data, no identifiers.
  */
-class UpdateChecker(private val currentVersion: String, private val repo: String = REPO) {
+class UpdateChecker(
+    private val currentVersion: String,
+    /** Overridden only by tests (a local server). */
+    private val latestReleaseUrl: String = LATEST_RELEASE_URL,
+) {
 
     suspend fun check(): UpdateResult = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
+            val conn = (URL(latestReleaseUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
@@ -62,7 +66,21 @@ class UpdateChecker(private val currentVersion: String, private val repo: String
     companion object {
         const val REPO = "blindNav/balance-tracker"
         const val RELEASES_PAGE = "https://github.com/$REPO/releases"
+        const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPO/releases/latest"
     }
+}
+
+/** When the app checks for updates by itself. */
+object UpdateSchedule {
+    private const val HOUR_MS = 60 * 60 * 1000L
+    private const val DAY_MS = 24 * HOUR_MS
+
+    /**
+     * At most once a day after a successful check, only if the user did not turn it off. After a
+     * failed attempt (e.g. offline) at most once an hour, not on every return to Home.
+     */
+    fun autoCheckDue(enabled: Boolean, lastSuccessMillis: Long, lastAttemptMillis: Long, now: Long): Boolean =
+        enabled && now - lastSuccessMillis > DAY_MS && now - lastAttemptMillis > HOUR_MS
 }
 
 object ReleaseParser {

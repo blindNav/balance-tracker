@@ -19,7 +19,10 @@ fun formatVnd(value: Long): String {
 fun formatDateTime(epochMillis: Long): String =
     dateTimeFmt.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
-fun formatEpochDay(epochDay: Long): String = dateFmt.format(LocalDate.ofEpochDay(epochDay))
+/** 2026-12-14 → "14/12/2026". */
+fun formatDate(date: LocalDate): String = dateFmt.format(date)
+
+fun formatEpochDay(epochDay: Long): String = formatDate(LocalDate.ofEpochDay(epochDay))
 
 /** Keeps digits only: "1.000.000" → 1000000. */
 fun parseAmount(input: String): Long? = input.filter(Char::isDigit).takeIf { it.isNotEmpty() }?.toLongOrNull()

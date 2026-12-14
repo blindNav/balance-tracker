@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,9 +20,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.balancetracker.ui.SettingsViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.InitialBalanceForm
@@ -77,8 +80,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = action)
-                            .padding(vertical = 8.dp),
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClick = action)
+                            .wrapContentHeight(Alignment.CenterVertically),
                     )
                 }
             }

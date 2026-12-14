@@ -9,6 +9,7 @@ import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.ui.home.HomeViewModel
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -53,17 +54,17 @@ class HomeViewModelTest {
     fun today_this_month_and_budgets_follow_the_date() = runBlocking<Unit> {
         val dates = MutableStateFlow(dec31)
         val settings = flowOf(AppSettings(initialBalance = 1_000_000, initialBalanceEpochDay = dec31.toEpochDay()))
-        val vm = HomeViewModel(db.txnDao(), db.categoryDao(), settings, dates)
+        val vm = HomeViewModel(db.txnDao(), db.categoryDao().observeAll(), settings, dates)
         try {
             // each first { } fails the test with a timeout if the value never arrives
             withTimeout(10_000) {
-                vm.today.first { it.expense == 45_000L }
+                vm.todayTotals.first { it.expense == 45_000L }
                 vm.thisMonth.first { it.expense == 45_000L }
                 vm.budgets.first { it.singleOrNull()?.spent == 45_000L }
 
                 dates.value = jan1 // midnight passed, and a new month began
 
-                vm.today.first { it.expense == 30_000L }
+                vm.todayTotals.first { it.expense == 30_000L }
                 vm.thisMonth.first { it.expense == 30_000L }
                 vm.budgets.first { it.singleOrNull()?.spent == 30_000L }
                 // the balance does not depend on the date: both days count

@@ -1,17 +1,12 @@
 package app.balancetracker.ui
 
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -27,13 +22,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import app.balancetracker.appContainer
+import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.UndoDeleteEffect
 import app.balancetracker.ui.history.HistoryTab
 import app.balancetracker.ui.home.HomeTab
+import app.balancetracker.ui.stats.StatsViewModel
 import app.balancetracker.ui.stats.MonthTab
 import app.balancetracker.ui.stats.YearTab
 import java.time.LocalDate
@@ -50,13 +48,12 @@ private enum class Tab(val label: String, val title: String, val icon: ImageVect
 @Composable
 fun MainScreen(onOpenSettings: () -> Unit, onAdd: () -> Unit, onOpenTxn: (Long) -> Unit, onOpenDay: (LocalDate) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    val tabStates = rememberSaveableStateHolder()
     // Shared with MonthTab / YearTab (same ViewModel store), so Year → Month keeps the month.
     val stats = appViewModel { StatsViewModel(it) }
     val container = LocalContext.current.appContainer
-    LaunchedEffect(Unit) {
-        container.applyRecurring() // e.g. salary day passed while the app was closed
-        container.autoCheckForUpdates()
-    }
+    // Repeating transactions are added by AppContainer (start, new day, foreground).
+    LaunchedEffect(Unit) { container.autoCheckForUpdates() }
 
     val snackbar = remember { SnackbarHostState() }
     UndoDeleteEffect(snackbar)
@@ -84,25 +81,21 @@ fun MainScreen(onOpenSettings: () -> Unit, onAdd: () -> Unit, onOpenTxn: (Long) 
             }
         },
         floatingActionButton = {
-            if (tab != Tab.YEAR) {
-                ExtendedFloatingActionButton(
-                    // the button's text is not exposed to accessibility / tests: label it
-                    modifier = Modifier.semantics { contentDescription = "Add transaction" },
-                    onClick = onAdd,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Add") },
-                )
-            }
+            if (tab != Tab.YEAR) AddFab("Add transaction", onAdd)
         },
     ) { padding ->
-        when (tab) {
-            Tab.HOME -> HomeTab(padding, onOpenTxn, onOpenDay)
-            Tab.MONTH -> MonthTab(padding, onOpenDay)
-            Tab.HISTORY -> HistoryTab(padding, onOpenTxn)
-            Tab.YEAR -> YearTab(padding, onOpenMonth = { m ->
-                stats.setMonth(m)
-                tab = Tab.MONTH
-            })
+        // Each tab keeps its scroll position and filters while another tab is shown.
+        tabStates.SaveableStateProvider(tab.name) {
+            when (tab) {
+                Tab.HOME -> HomeTab(padding, onOpenTxn, onOpenDay)
+                Tab.MONTH -> MonthTab(padding, onOpenDay)
+                Tab.HISTORY -> HistoryTab(padding, onOpenTxn)
+                Tab.YEAR -> YearTab(padding, onOpenMonth = { m ->
+                    stats.setMonth(m)
+                    tabStates.removeState(Tab.MONTH.name) // another month: start at the top
+                    tab = Tab.MONTH
+                })
+            }
         }
     }
 }
