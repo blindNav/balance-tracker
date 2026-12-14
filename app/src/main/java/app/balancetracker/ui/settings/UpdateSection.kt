@@ -28,9 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.balancetracker.ui.UpdateViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.SectionCard
+import app.balancetracker.ui.components.SwitchRow
 import app.balancetracker.update.ReleaseInfo
 import app.balancetracker.update.UpdateChecker
 import app.balancetracker.update.UpdateResult
@@ -65,16 +65,12 @@ fun UpdateSection() {
             UpdateResult.NoReleases -> Text("No releases published yet.")
             is UpdateResult.Failed -> Text("Could not check: ${r.reason}", color = MaterialTheme.colorScheme.error)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Check automatically")
-                Text(
-                    "Once a day when the app opens. Sends one request to GitHub with no data of yours.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(checked = auto, onCheckedChange = vm::setAutoCheck)
-        }
+        SwitchRow(
+            title = "Check automatically",
+            subtitle = "Once a day when the app opens. Sends one request to GitHub with no data of yours.",
+            checked = auto,
+            onCheckedChange = { vm.setAutoCheck(it) },
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { openUrl(context, UpdateChecker.RELEASES_PAGE) }) { Text("All releases") }
         }

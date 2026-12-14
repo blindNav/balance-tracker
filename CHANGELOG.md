@@ -3,6 +3,32 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## Unreleased
+
+- **Month, Year and Day views are faster with a long history**: each reads only the rows of the
+  period shown plus one database sum for its opening balance, instead of every transaction since
+  the start date. They no longer reload after a backup. The numbers are unchanged (checked against
+  the old calculation on random data in several time zones). The year export uses the same reads.
+- **Daily reminder** is not held back by battery saving (Doze) in the evening, and moves with the
+  clock after a time or time zone change.
+- **Auto backup**: changing the backup file while a backup was being written no longer shows
+  "Auto backup failed"; turning auto backup off clears an old error.
+- **Restore** rejects a backup whose repeating transaction has a bad amount or start month (it
+  would have added a transaction for every month since then).
+- A quick double tap on **Save** or **Delete**, or on a row or button, no longer saves twice or
+  opens / closes a screen twice.
+- Repeating transactions due today are added at **midnight** while the app stays open.
+- After a failed **update check** (offline), it retries at most once an hour.
+- **Dark theme**: income and spending amounts use lighter green / red that are easy to read.
+- **Rotating the phone** keeps an open category or repeating-transaction dialog and what was typed
+  in it. Switching tabs keeps each tab's scroll position.
+- Accessibility: settings switches and the "own transfer" checkbox toggle from their whole row;
+  color choices are 48 dp and announced; move buttons name their category.
+- Release workflow: tests and lint run before the signing key is restored; only tags on `main` are
+  released; the R8 mapping file is attached to each release.
+- Code: ViewModels split by feature, shared UI components, one shared category list.
+  Tests for auto backup, the update check over HTTP, settings storage and the stats equivalence.
+
 ## 0.5.1 — 2026-12-10
 
 - **Day and month change while the app stays open**: Home "Today", "This month" and the budgets,

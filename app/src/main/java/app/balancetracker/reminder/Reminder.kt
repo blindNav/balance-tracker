@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -29,13 +31,17 @@ import java.time.ZonedDateTime
 
 /**
  * Optional daily reminder. One inexact alarm per day (no exact-alarm permission, battery friendly),
- * re-armed after it fires, after reboot and after an app update.
+ * allowed to fire in Doze, re-armed after it fires, after reboot, app update, time or time zone
+ * change, and when the app comes to the foreground in another time zone.
  * The only place that uses PendingIntent (enforced by SourceGuardTest).
  */
 object Reminder {
     private const val CHANNEL = "daily_reminder"
     private const val NOTIFICATION_ID = 1
-    private const val WINDOW_MS = 15 * 60 * 1000L
+    private const val TAG = "Reminder"
+
+    /** goAsync() work must finish well inside the system's ~10 s broadcast limit. */
+    private const val ASYNC_TIMEOUT_MS = 8_000L
 
     /** Next time to fire: today at [minutes] if still ahead, else tomorrow. */
     fun nextTrigger(now: ZonedDateTime, minutes: Int): ZonedDateTime {
@@ -43,14 +49,28 @@ object Reminder {
         return if (today.isAfter(now)) today else today.plusDays(1)
     }
 
+    /** Zone the armed alarm was computed in (this process); null = not armed by this process yet. */
+    @Volatile private var armedZone: ZoneId? = null
+
     /** Arms or cancels the alarm to match [s]. */
     fun schedule(context: Context, s: AppSettings) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = alarmIntent(context)
         am.cancel(pi)
+        val zone = ZoneId.systemDefault()
+        armedZone = zone
         if (!s.reminderEnabled) return
-        val at = nextTrigger(ZonedDateTime.now(ZoneId.systemDefault()), s.reminderMinutes).toInstant().toEpochMilli()
-        am.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, pi)
+        val at = nextTrigger(ZonedDateTime.now(zone), s.reminderMinutes).toInstant().toEpochMilli()
+        // Inexact like setWindow, but not held back until the phone leaves Doze (idle in the evening).
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    /**
+     * App back in the foreground: re-arm only if the time zone changed since the alarm was armed.
+     * Re-arming every time could drop today's reminder when Doze delayed it past its hour.
+     */
+    fun rescheduleIfZoneChanged(context: Context, s: AppSettings) {
+        if (armedZone != ZoneId.systemDefault()) schedule(context, s)
     }
 
     fun canNotify(context: Context): Boolean =
@@ -103,10 +123,17 @@ object Reminder {
         }
     }
 
+    /** Runs [block] off the main thread; a failure is logged, never a crash from a background broadcast. */
     internal fun async(receiver: BroadcastReceiver, block: suspend () -> Unit) {
         val pending = receiver.goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { block() } finally { pending.finish() }
+            try {
+                withTimeout(ASYNC_TIMEOUT_MS) { block() }
+            } catch (e: Exception) {
+                Log.w(TAG, "Reminder work failed", e)
+            } finally {
+                pending.finish()
+            }
         }
     }
 
@@ -119,10 +146,22 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Alarms are cleared on reboot and app update: arm again. */
+/**
+ * Alarms are cleared on reboot and app update: arm again. After a time or time zone change the
+ * armed alarm points at the old hour: arm again for the new local time.
+ */
 class ReminderRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (intent.action !in ACTIONS) return
         Reminder.async(this) { Reminder.schedule(context, context.appContainer.settingsStore.settings.first()) }
+    }
+
+    private companion object {
+        val ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+        )
     }
 }

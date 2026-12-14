@@ -9,7 +9,6 @@ import app.balancetracker.ui.whileSubscribed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import app.balancetracker.data.recurring.monthIndex
@@ -22,12 +21,9 @@ class RecurringViewModel(private val c: AppContainer) : ViewModel() {
 
     val items: StateFlow<List<Recurring>> = dao.observeAll().stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    val categories: StateFlow<List<Category>> = c.db.categoryDao().observeAll()
-        .stateIn(viewModelScope, whileSubscribed, emptyList())
+    val categories: StateFlow<List<Category>> = c.categories.stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    val categoryMap: StateFlow<Map<Long, Category>> = c.db.categoryDao().observeAll()
-        .map { l -> l.associateBy { it.id } }
-        .stateIn(viewModelScope, whileSubscribed, emptyMap())
+    val categoryMap: StateFlow<Map<Long, Category>> = c.categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()

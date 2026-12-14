@@ -109,7 +109,8 @@ end (`--keep` leaves it running).
   Gradle daemon (no separate Kotlin daemon).
 
 Tests: `MigrationTest` (every shipped database version updates without losing data), `DaoTest` (search,
-search totals, budgets, category use), `ReminderDeviceTest`, `HomeViewModelTest` (Home follows the date),
+search totals, budgets, category use, period sums), `StatsRepositoryTest` (one period's opening sum and
+rows, kept up to date), `ReminderDeviceTest`, `HomeViewModelTest` (Home follows the date),
 `AppFlowTest` (setup → add → budget warning → History search; edit in an archived category → delete → undo;
 repeating transaction added on return to the app).
 
@@ -126,14 +127,18 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 | Merged manifest has only INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED and no notification-listener / accessibility service | `verify<Variant>Permissions` task in `app/build.gradle.kts` (runs with `assemble*` and `check`) |
 | No notification-listener, SMS, accessibility or screen-capture code; network code only in `update/UpdateChecker.kt` and only to GitHub; PendingIntent only in `reminder/Reminder.kt` | `app/src/test/.../SourceGuardTest.kt` |
 | Month / year numbers follow the Excel rules | `BalanceCalculatorTest` |
-| Backup file round-trips (v2), still reads v1, rejects other files | `BackupCodecTest` |
+| Reading one period (SQL opening sum + its rows) gives exactly the old whole-history results, in several time zones | `BalanceCalculatorEquivalenceTest` |
+| Stats screens reload only when the initial balance or its date change | `BalanceStartTest` |
+| Backup file round-trips (v2), still reads v1, rejects other files and damaged repeating entries | `BackupCodecTest` |
+| Auto backup: waits for the last change, reports failures, a cancelled write is not a failure | `AutoBackupTest` |
+| Settings defaults, storing, restore | `SettingsStoreTest` |
 | Excel export: every formula recomputes to its cached value; CSV quoting | `ExcelExportTest` |
 | Repeating transactions: month-end clamp, catch-up, no duplicates | `RecurringPlannerTest` |
 | Reminder time (today / tomorrow) | `ReminderTest` |
 | "Today" moves on at midnight and when the app is opened again (fake clock) | `TodayTest` |
 | The backup file and auto backup cover every table of the database schema | `BackupCodecTest` |
 | Category picker keeps an entry's archived category; `%` / `_` in a search are plain text | `DbHelpersTest` |
-| Version compare, GitHub release parsing | `UpdateCheckerTest` |
+| Version compare, GitHub release parsing, the HTTP check (local server), automatic check schedule | `UpdateCheckerTest` |
 
 ## Build notes
 

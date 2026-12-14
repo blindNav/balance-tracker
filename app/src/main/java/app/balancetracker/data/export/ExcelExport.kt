@@ -3,6 +3,7 @@ package app.balancetracker.data.export
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.signedAmount
 import app.balancetracker.data.export.XlsxWriter.Formula
 import app.balancetracker.data.export.XlsxWriter.Num
 import app.balancetracker.data.export.XlsxWriter.Style
@@ -208,7 +209,7 @@ object ExcelExport {
             txSheet.set(1, row, Text(timeFmt.format(at)))
             txSheet.set(2, row, Text(if (t.type == TxType.INCOME) "Income" else "Spending"))
             txSheet.set(3, row, Text(t.categoryId?.let(catNames::get) ?: "No category"))
-            txSheet.set(4, row, Num(if (t.type == TxType.INCOME) t.amount else -t.amount))
+            txSheet.set(4, row, Num(t.signedAmount))
             t.note?.let { txSheet.set(5, row, Text(it)) }
             txSheet.set(
                 6, row,
@@ -243,7 +244,7 @@ object CsvExport {
                         tm.format(at),
                         if (t.type == TxType.INCOME) "income" else "spending",
                         t.categoryId?.let(names::get) ?: "",
-                        (if (t.type == TxType.INCOME) t.amount else -t.amount).toString(),
+                        t.signedAmount.toString(),
                         t.note ?: "",
                         if (t.excluded) "no" else "yes",
                     ).joinToString(",") { quote(it) },

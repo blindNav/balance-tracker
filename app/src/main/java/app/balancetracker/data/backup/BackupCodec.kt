@@ -4,9 +4,11 @@ import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.recurring.monthIndex
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.time.YearMonth
 
 /** Everything the app stores, as one file. */
 data class BackupData(
@@ -35,6 +37,9 @@ object BackupCodec {
      * must be added here (BackupCodecTest compares this list with the Room schema).
      */
     val TABLES: List<String> = listOf("categories", "transactions", "recurring")
+
+    /** Repeating entries may start from January 2000 to December 2100 (as [monthIndex] values). */
+    private val RECURRING_START_MONTHS = YearMonth.of(2000, 1).monthIndex()..YearMonth.of(2100, 12).monthIndex()
 
     fun encode(d: BackupData): String {
         val root = JSONObject()
@@ -133,16 +138,22 @@ object BackupCodec {
             )
         }
         val recurring = root.optJSONArray("recurring")?.objects()?.map { o ->
+            val id = o.optLong("id")
             val day = o.getInt("dayOfMonth")
-            if (day !in 1..31) throw BackupFormatException("Bad day $day in repeating transaction ${o.optLong("id")}")
+            if (day !in 1..31) throw BackupFormatException("Bad day $day in repeating transaction $id")
+            val amount = o.getLong("amount")
+            if (amount <= 0) throw BackupFormatException("Bad amount $amount in repeating transaction $id")
+            // A start month far in the past would add one transaction for every month since then.
+            val startMonth = o.getInt("startMonth")
+            if (startMonth !in RECURRING_START_MONTHS) throw BackupFormatException("Bad start month $startMonth in repeating transaction $id")
             Recurring(
                 id = o.getLong("id"),
-                amount = o.getLong("amount"),
+                amount = amount,
                 type = TxType.valueOf(o.getString("type")),
                 categoryId = o.optLongOrNull("categoryId")?.takeIf { it in categoryIds },
                 note = o.optStringOrNull("note"),
                 dayOfMonth = day,
-                startMonth = o.getInt("startMonth"),
+                startMonth = startMonth,
                 lastAddedMonth = if (o.isNull("lastAddedMonth")) null else o.getInt("lastAddedMonth"),
                 active = o.optBoolean("active", true),
             )

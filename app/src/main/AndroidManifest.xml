@@ -35,13 +35,15 @@
             android:name=".reminder.ReminderReceiver"
             android:exported="false" />
 
-        <!-- BOOT_COMPLETED / MY_PACKAGE_REPLACED come only from the system -->
+        <!-- These broadcasts come only from the system. Time / time zone change: re-arm the reminder. -->
         <receiver
             android:name=".reminder.ReminderRescheduleReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

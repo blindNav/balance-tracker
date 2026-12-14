@@ -6,24 +6,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,14 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,15 +38,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
-import app.balancetracker.ui.TxnEditViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.BackTopBar
+import app.balancetracker.ui.components.ColorDot
+import app.balancetracker.ui.components.ConfirmDeleteDialog
+import app.balancetracker.ui.components.DatePickerPopup
+import app.balancetracker.ui.components.TimePickerPopup
+import app.balancetracker.ui.components.TxTypeSelector
+import app.balancetracker.ui.formatDate
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.parseAmount
 import java.time.Instant
@@ -63,10 +59,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-private val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Add a transaction (id == null) or edit / delete an existing one. */
@@ -81,14 +75,17 @@ fun TxnEditScreen(id: Long?, presetDate: LocalDate? = null, onBack: () -> Unit) 
     TxnForm(vm, vm.original, presetDate, onBack)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?, onBack: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val categories by vm.categories.collectAsStateWithLifecycle()
 
-    val startDt = original?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.timestamp), zone) }
-        ?: LocalDateTime.now().withSecond(0).withNano(0).let { now -> presetDate?.let { now.with(it) } ?: now }
+    // Only the first value is used (initial value of the saved fields below): compute it once.
+    val startDt = remember {
+        original?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.timestamp), zone) }
+            ?: LocalDateTime.now().withSecond(0).withNano(0).let { now -> presetDate?.let { now.with(it) } ?: now }
+    }
 
     var type by rememberSaveable { mutableStateOf(original?.type ?: TxType.EXPENSE) }
     var amountText by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
@@ -97,9 +94,9 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
     var excluded by rememberSaveable { mutableStateOf(original?.excluded ?: false) }
     var date by rememberSaveable { mutableStateOf(startDt.toLocalDate()) }
     var time by rememberSaveable { mutableStateOf(startDt.toLocalTime()) }
-    var showDate by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var showDate by rememberSaveable { mutableStateOf(false) }
+    var showTime by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     val amount = parseAmount(amountText)?.takeIf { it > 0 }
     val typeCategories = categories.filter { it.type == type }
@@ -137,15 +134,7 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(TxType.EXPENSE to "Spending", TxType.INCOME to "Income").forEachIndexed { i, (t, label) ->
-                    SegmentedButton(
-                        selected = type == t,
-                        onClick = { type = t },
-                        shape = SegmentedButtonDefaults.itemShape(index = i, count = 2),
-                    ) { Text(label) }
-                }
-            }
+            TxTypeSelector(type, onChange = { type = it })
 
             OutlinedTextField(
                 value = amountText,
@@ -171,13 +160,13 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                         selected = c.id == categoryId,
                         onClick = { categoryId = c.id },
                         label = { Text(if (c.archived) "${c.name} (archived)" else c.name) },
-                        leadingIcon = { Box(Modifier.size(10.dp).background(Color(c.color), CircleShape)) },
+                        leadingIcon = { ColorDot(c.color, size = 10.dp) },
                     )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showDate = true }) { Text(dateFmt.format(date)) }
+                OutlinedButton(onClick = { showDate = true }) { Text(formatDate(date)) }
                 OutlinedButton(onClick = { showTime = true }) { Text(timeFmt.format(time)) }
             }
 
@@ -188,8 +177,16 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = excluded, onCheckedChange = { excluded = it })
+            // The whole row (text included) toggles the box.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = excluded, role = Role.Checkbox, onValueChange = { excluded = it }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = excluded, onCheckedChange = null)
+                Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Transfer between my own accounts")
                     Text("Not counted in balance or totals", style = MaterialTheme.typography.bodySmall)
@@ -203,49 +200,16 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
         }
     }
 
-    if (showDate) {
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                    showDate = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancel") } },
-        ) { DatePicker(state = state) }
-    }
+    if (showDate) DatePickerPopup(date, onDismiss = { showDate = false }) { date = it }
 
-    if (showTime) {
-        val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { showTime = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    time = LocalTime.of(state.hour, state.minute)
-                    showTime = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancel") } },
-            text = { TimePicker(state = state) },
-        )
-    }
+    if (showTime) TimePickerPopup(time.hour, time.minute, onDismiss = { showTime = false }) { h, m -> time = LocalTime.of(h, m) }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this transaction?") },
-            text = { Text("You can undo this right after deleting.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    vm.delete(onBack)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        ConfirmDeleteDialog(
+            title = "Delete this transaction?",
+            text = "You can undo this right after deleting.",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { vm.delete(onBack) },
         )
     }
 }

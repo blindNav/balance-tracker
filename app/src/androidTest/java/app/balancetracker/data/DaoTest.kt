@@ -115,4 +115,21 @@ class DaoTest {
         assertEquals(2, db.categoryDao().usage(4))
         assertEquals(1, db.categoryDao().countSameName(TxType.EXPENSE, "FOOD", exceptId = 0))
     }
+
+    @Test
+    fun net_between_is_half_open_and_skips_own_transfers() = runBlocking {
+        val dao = db.txnDao()
+        assertEquals(9_925_000L, dao.netBetween(0, 10_000))
+        assertEquals(-45_000L, dao.netBetween(2_000, 3_000)) // from inclusive, to exclusive
+        assertEquals(0L, dao.netBetween(4_000, 5_000)) // only an own transfer
+        assertEquals(0L, dao.netBetween(5_000, 1_000)) // reversed range
+    }
+
+    @Test
+    fun get_between_keeps_own_transfers_in_time_order() = runBlocking {
+        val dao = db.txnDao()
+        assertEquals(listOf(2L, 3L), dao.getBetween(2_000, 4_000).map { it.id })
+        assertEquals(listOf(4L), dao.getBetween(4_000, 5_000).map { it.id })
+        assertEquals(emptyList<Long>(), dao.getBetween(5_000, 1_000).map { it.id })
+    }
 }

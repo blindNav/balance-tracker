@@ -31,8 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.data.db.TxType
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.formatVnd
-import app.balancetracker.ui.home.TxnRow
-import app.balancetracker.ui.home.tabContentPadding
+import app.balancetracker.ui.components.TxnRow
+import app.balancetracker.ui.components.tabContentPadding
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
 
@@ -43,7 +43,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
     val f by vm.filter.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val catMap = categories.associateBy { it.id }
+    val catMap by vm.categoriesById.collectAsStateWithLifecycle()
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -53,12 +53,12 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         item {
             OutlinedTextField(
                 value = f.text,
-                onValueChange = { vm.update(f.copy(text = it.take(60))) },
+                onValueChange = { text -> vm.update { it.copy(text = text.take(60)) } },
                 placeholder = { Text("Search note, category or amount") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (f.text.isNotEmpty()) {
-                        IconButton(onClick = { vm.update(f.copy(text = "")) }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") }
+                        IconButton(onClick = { vm.update { it.copy(text = "") } }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") }
                     }
                 },
                 singleLine = true,
@@ -68,7 +68,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(Period.entries) { p ->
-                    FilterChip(selected = f.period == p, onClick = { vm.update(f.copy(period = p)) }, label = { Text(p.label) })
+                    FilterChip(selected = f.period == p, onClick = { vm.update { it.copy(period = p) } }, label = { Text(p.label) })
                 }
             }
         }
@@ -79,9 +79,11 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                     FilterChip(
                         selected = f.type == t,
                         onClick = {
-                            // a category of the other type would match nothing: clear it
-                            val keepCat = f.categoryId?.let(catMap::get)?.takeIf { t == null || it.type == t }?.id
-                            vm.update(f.copy(type = t, categoryId = keepCat))
+                            vm.update { cur ->
+                                // a category of the other type would match nothing: clear it
+                                val keepCat = cur.categoryId?.let(catMap::get)?.takeIf { t == null || it.type == t }?.id
+                                cur.copy(type = t, categoryId = keepCat)
+                            }
                         },
                         label = { Text(label) },
                     )
@@ -91,11 +93,11 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         item {
             val shown = categories.filter { f.type == null || it.type == f.type }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { FilterChip(selected = f.categoryId == null, onClick = { vm.update(f.copy(categoryId = null)) }, label = { Text("Any category") }) }
+                item { FilterChip(selected = f.categoryId == null, onClick = { vm.update { it.copy(categoryId = null) } }, label = { Text("Any category") }) }
                 items(shown, key = { it.id }) { c ->
                     FilterChip(
                         selected = f.categoryId == c.id,
-                        onClick = { vm.update(f.copy(categoryId = if (f.categoryId == c.id) null else c.id)) },
+                        onClick = { vm.update { cur -> cur.copy(categoryId = if (cur.categoryId == c.id) null else c.id) } },
                         label = { Text(c.name) },
                     )
                 }

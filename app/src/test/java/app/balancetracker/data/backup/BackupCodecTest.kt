@@ -94,4 +94,15 @@ class BackupCodecTest {
         val newer = BackupCodec.encode(data).replace("\"version\": 2", "\"version\": 99")
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode(newer) }
     }
+
+    /** A damaged repeating entry must not reach the planner, which would add a row for every month since its start. */
+    @Test
+    fun rejects_bad_repeating_entries() {
+        fun withRecurring(r: Recurring) = BackupCodec.encode(data.copy(recurring = listOf(r)))
+        val ok = data.recurring.first()
+        assertEquals(listOf(ok), BackupCodec.decode(withRecurring(ok)).recurring)
+        for (bad in listOf(ok.copy(amount = 0), ok.copy(amount = -5), ok.copy(startMonth = 0), ok.copy(startMonth = 99_999))) {
+            assertThrows(BackupFormatException::class.java) { BackupCodec.decode(withRecurring(bad)) }
+        }
+    }
 }

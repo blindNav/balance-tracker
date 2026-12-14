@@ -5,6 +5,7 @@ import android.net.Uri
 import app.balancetracker.data.SettingsStore
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.stats.BalanceCalculator
+import app.balancetracker.data.stats.StatsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -17,19 +18,18 @@ class ExportRepository(
     private val context: Context,
     private val db: AppDatabase,
     private val settings: SettingsStore,
+    private val stats: StatsRepository,
 ) {
     /** Returns the number of transactions in that year. */
     suspend fun exportYear(uri: Uri, year: Int): Int = withContext(Dispatchers.IO) {
         val s = settings.settings.first()
         val zone = ZoneId.systemDefault()
-        val all = db.txnDao().getAll()
         val calc = BalanceCalculator(s.initialBalance ?: 0, LocalDate.ofEpochDay(s.initialBalanceEpochDay), zone)
-        val from = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val to = LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val yearTx = all.filter { it.timestamp in from until to }
-        val wb = ExcelExport.build(year, calc.year(year, all), db.categoryDao().getAll(), yearTx, s.currency, zone)
+        // Every row of the year (own transfers and days before the start date too) + the opening balance.
+        val data = stats.load(calc.yearRange(year))
+        val wb = ExcelExport.build(year, calc.year(year, data), db.categoryDao().getAll(), data.rows, s.currency, zone)
         open(uri).use { wb.write(it) }
-        yearTx.size
+        data.rows.size
     }
 
     suspend fun exportCsv(uri: Uri): Int = withContext(Dispatchers.IO) {

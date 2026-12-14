@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -87,20 +89,20 @@ private fun AppNav(startDestination: String) {
                 },
             )
         }
-        composable(Routes.HOME) {
+        composable(Routes.HOME) { entry ->
             MainScreen(
-                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onAdd = { nav.navigate(Routes.txn()) },
-                onOpenTxn = { nav.navigate(Routes.txn(it)) },
-                onOpenDay = { nav.navigate(Routes.day(it)) },
+                onOpenSettings = { entry.ifResumed { nav.navigate(Routes.SETTINGS) } },
+                onAdd = { entry.ifResumed { nav.navigate(Routes.txn()) } },
+                onOpenTxn = { entry.ifResumed { nav.navigate(Routes.txn(it)) } },
+                onOpenDay = { entry.ifResumed { nav.navigate(Routes.day(it)) } },
             )
         }
         composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.LongType })) { entry ->
             DayScreen(
                 initialEpochDay = entry.arguments?.getLong("date") ?: LocalDate.now().toEpochDay(),
-                onBack = { nav.popBackStack() },
-                onOpenTxn = { nav.navigate(Routes.txn(it)) },
-                onAdd = { nav.navigate(Routes.txn(date = it)) },
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onOpenTxn = { entry.ifResumed { nav.navigate(Routes.txn(it)) } },
+                onAdd = { entry.ifResumed { nav.navigate(Routes.txn(date = it)) } },
             )
         }
         composable(
@@ -112,16 +114,24 @@ private fun AppNav(startDestination: String) {
         ) { entry ->
             val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
             val date = entry.arguments?.getLong("date")?.takeIf { it != Long.MIN_VALUE }?.let(LocalDate::ofEpochDay)
-            TxnEditScreen(id = id, presetDate = date, onBack = { nav.popBackStack() })
+            TxnEditScreen(id = id, presetDate = date, onBack = { entry.ifResumed { nav.popBackStack() } })
         }
-        composable(Routes.SETTINGS) {
+        composable(Routes.SETTINGS) { entry ->
             SettingsScreen(
-                onBack = { nav.popBackStack() },
-                onOpenCategories = { nav.navigate(Routes.CATEGORIES) },
-                onOpenRecurring = { nav.navigate(Routes.RECURRING) },
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onOpenCategories = { entry.ifResumed { nav.navigate(Routes.CATEGORIES) } },
+                onOpenRecurring = { entry.ifResumed { nav.navigate(Routes.RECURRING) } },
             )
         }
-        composable(Routes.CATEGORIES) { CategoriesScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.RECURRING) { RecurringScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.CATEGORIES) { entry -> CategoriesScreen(onBack = { entry.ifResumed { nav.popBackStack() } }) }
+        composable(Routes.RECURRING) { entry -> RecurringScreen(onBack = { entry.ifResumed { nav.popBackStack() } }) }
     }
+}
+
+/**
+ * Runs [action] only while this screen is the one in front. A double tap would otherwise open a
+ * screen twice, or go back twice (past Home).
+ */
+private inline fun NavBackStackEntry.ifResumed(action: () -> Unit) {
+    if (lifecycle.currentState == Lifecycle.State.RESUMED) action()
 }

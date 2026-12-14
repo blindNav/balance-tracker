@@ -96,13 +96,22 @@ interface TxnDao {
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC, id DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<Txn>>
 
-    /** Everything that counts toward the balance (input for BalanceCalculator). */
-    @Query("SELECT * FROM transactions WHERE excluded = 0 AND timestamp >= :fromMillis ORDER BY timestamp, id")
-    fun observeCountedSince(fromMillis: Long): Flow<List<Txn>>
+    /**
+     * Income − spending of counted rows (own transfers left out) in [fromMillis, toMillis).
+     * 0 when nothing matches, also when from >= to. Opening balances for StatsRepository.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0)
+        FROM transactions
+        WHERE excluded = 0 AND timestamp >= :fromMillis AND timestamp < :toMillis
+        """,
+    )
+    suspend fun netBetween(fromMillis: Long, toMillis: Long): Long
 
-    /** All rows in [fromMillis, toMillis), including excluded ones (for the day view). */
+    /** Every row in [fromMillis, toMillis), own transfers too, oldest first (rows of one day / month / year). */
     @Query("SELECT * FROM transactions WHERE timestamp >= :fromMillis AND timestamp < :toMillis ORDER BY timestamp, id")
-    fun observeBetween(fromMillis: Long, toMillis: Long): Flow<List<Txn>>
+    suspend fun getBetween(fromMillis: Long, toMillis: Long): List<Txn>
 
     /**
      * History search. [text] matches note or category name ('' = any) and must be passed through

@@ -10,9 +10,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
-import java.time.ZoneId
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -36,13 +36,10 @@ data class AppSettings(
     val reminderMinutes: Int = 21 * 60,
     /** Skip the reminder on days that already have a transaction. */
     val reminderOnlyIfEmpty: Boolean = true,
-) {
-    val initialBalanceStartMillis: Long
-        get() = LocalDate.ofEpochDay(initialBalanceEpochDay)
-            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-}
+)
 
-class SettingsStore(private val context: Context) {
+class SettingsStore(private val dataStore: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.dataStore)
 
     private object Keys {
         val currency = stringPreferencesKey("currency")
@@ -59,7 +56,7 @@ class SettingsStore(private val context: Context) {
         val reminderOnlyIfEmpty = booleanPreferencesKey("reminder_only_if_empty")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+    val settings: Flow<AppSettings> = dataStore.data.map { p ->
         val d = AppSettings()
         AppSettings(
             currency = p[Keys.currency] ?: d.currency,
@@ -75,36 +72,39 @@ class SettingsStore(private val context: Context) {
             reminderMinutes = p[Keys.reminderMinutes] ?: d.reminderMinutes,
             reminderOnlyIfEmpty = p[Keys.reminderOnlyIfEmpty] ?: true,
         )
-    }
+    }.distinctUntilChanged()
 
-    suspend fun setInitialBalance(amount: Long, epochDay: Long) = context.dataStore.edit {
+    /** Initial balance and its date; emits only when one of them changes. */
+    val balanceStart: Flow<BalanceStart> = settings.balanceStart()
+
+    suspend fun setInitialBalance(amount: Long, epochDay: Long) = dataStore.edit {
         it[Keys.initialBalance] = amount
         it[Keys.initialBalanceDay] = epochDay
     }
 
-    suspend fun setOnboardingDone() = context.dataStore.edit { it[Keys.onboardingDone] = true }
+    suspend fun setOnboardingDone() = dataStore.edit { it[Keys.onboardingDone] = true }
 
-    suspend fun setBackupUri(uri: String) = context.dataStore.edit { it[Keys.backupUri] = uri }
+    suspend fun setBackupUri(uri: String) = dataStore.edit { it[Keys.backupUri] = uri }
 
-    suspend fun setLastBackup(millis: Long) = context.dataStore.edit { it[Keys.lastBackup] = millis }
+    suspend fun setLastBackup(millis: Long) = dataStore.edit { it[Keys.lastBackup] = millis }
 
-    suspend fun setAutoBackup(enabled: Boolean) = context.dataStore.edit { it[Keys.autoBackup] = enabled }
+    suspend fun setAutoBackup(enabled: Boolean) = dataStore.edit { it[Keys.autoBackup] = enabled }
 
-    suspend fun setAutoUpdateCheck(enabled: Boolean) = context.dataStore.edit { it[Keys.autoUpdateCheck] = enabled }
+    suspend fun setAutoUpdateCheck(enabled: Boolean) = dataStore.edit { it[Keys.autoUpdateCheck] = enabled }
 
-    suspend fun setLastUpdateCheck(millis: Long) = context.dataStore.edit { it[Keys.lastUpdateCheck] = millis }
+    suspend fun setLastUpdateCheck(millis: Long) = dataStore.edit { it[Keys.lastUpdateCheck] = millis }
 
-    suspend fun setReminder(enabled: Boolean, minutes: Int, onlyIfEmpty: Boolean) = context.dataStore.edit {
+    suspend fun setReminder(enabled: Boolean, minutes: Int, onlyIfEmpty: Boolean) = dataStore.edit {
         it[Keys.reminderEnabled] = enabled
         it[Keys.reminderMinutes] = minutes
         it[Keys.reminderOnlyIfEmpty] = onlyIfEmpty
     }
 
     /** Back to a fresh install (device tests). */
-    suspend fun clearAll() = context.dataStore.edit { it.clear() }
+    suspend fun clearAll() = dataStore.edit { it.clear() }
 
     /** Restore: settings from a backup file. */
-    suspend fun restore(currency: String, initialBalance: Long?, epochDay: Long) = context.dataStore.edit {
+    suspend fun restore(currency: String, initialBalance: Long?, epochDay: Long) = dataStore.edit {
         it[Keys.currency] = currency
         if (initialBalance != null) it[Keys.initialBalance] = initialBalance else it.remove(Keys.initialBalance)
         it[Keys.initialBalanceDay] = epochDay

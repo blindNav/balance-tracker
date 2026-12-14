@@ -26,9 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.balancetracker.ui.BackupViewModel
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.SectionCard
+import app.balancetracker.ui.components.SwitchRow
 import app.balancetracker.ui.formatDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,16 +77,12 @@ fun BackupSection(backupControls: Boolean = true, onRestored: () -> Unit = {}) {
                 }
             }
             if (s.backupUri != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Back up automatically")
-                        Text(
-                            "Updates the file a few seconds after each change, while the app is open.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Switch(checked = s.autoBackup, onCheckedChange = vm::setAutoBackup)
-                }
+                SwitchRow(
+                    title = "Back up automatically",
+                    subtitle = "Updates the file a few seconds after each change, while the app is open.",
+                    checked = s.autoBackup,
+                    onCheckedChange = { vm.setAutoBackup(it) },
+                )
                 if (s.autoBackup && autoError != null) {
                     Text("Auto backup failed: $autoError", color = MaterialTheme.colorScheme.error)
                 }

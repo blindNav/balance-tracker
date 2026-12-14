@@ -56,6 +56,9 @@ data class Txn(
     val excluded: Boolean = false,
 )
 
+/** Income as +amount, spending as -amount. */
+val Txn.signedAmount: Long get() = if (type == TxType.INCOME) amount else -amount
+
 /**
  * A transaction that repeats every month (salary, rent, subscriptions).
  * Months are stored as [monthIndex] = year * 12 + (month - 1).

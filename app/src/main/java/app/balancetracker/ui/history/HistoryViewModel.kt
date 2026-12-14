@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -49,7 +50,8 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     private val _filter = MutableStateFlow(HistoryFilter())
     val filter: StateFlow<HistoryFilter> = _filter.asStateFlow()
 
-    fun update(f: HistoryFilter) { _filter.value = f }
+    /** Applied to the current filter, so two quick taps never undo each other. */
+    fun update(transform: (HistoryFilter) -> HistoryFilter) = _filter.update(transform)
 
     // The date is an input too: "This month" must move on when the month changes while the app is open.
     val result: StateFlow<HistoryResult?> = combine(_filter.debounce(150), c.today.date) { f, today -> f to today }
@@ -65,8 +67,9 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
         }
         .stateIn(viewModelScope, whileSubscribed, null)
 
-    val categories: StateFlow<List<Category>> = c.db.categoryDao().observeAll()
-        .stateIn(viewModelScope, whileSubscribed, emptyList())
+    val categories: StateFlow<List<Category>> = c.categories.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    val categoriesById: StateFlow<Map<Long, Category>> = c.categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     private fun range(p: Period, today: LocalDate): Pair<Long, Long> {
         val zone = ZoneId.systemDefault()
