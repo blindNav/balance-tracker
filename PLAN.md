@@ -140,7 +140,7 @@ Differences from Excel (intentional):
 | M3 | Categories CRUD + monthly budgets, History tab (search / filter), repeating transactions; DB migration 2→3, backup v2 | Done (v0.5.0) |
 | M4 | Optional daily reminder (inexact daily alarm, POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED) | Done (v0.5.0) |
 | M5 | Export XLSX in the template layout (formulas) + CSV | Done (v0.5.0) |
-| R1 | Review pass: stats read one period at a time, reliability fixes (auto backup, reminder, restore validation, double tap), shared UI components, saveable dialogs, tests for auto backup / update check / settings | Done (unreleased) |
+| R1 | Review pass: stats read one period at a time, reliability fixes (auto backup, reminder, restore validation, double tap), shared UI components, saveable dialogs, tests for auto backup / update check / settings | Done (v0.5.2) |
 
 Tests: JVM unit tests (`./gradlew testDebugUnitTest`, run by CI) and device tests
 (`scripts/device-test.sh`, run before each release). See README → Guards.

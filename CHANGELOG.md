@@ -3,7 +3,7 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
-## Unreleased
+## 0.5.2 — 2026-12-14
 
 - **Month, Year and Day views are faster with a long history**: each reads only the rows of the
   period shown plus one database sum for its opening balance, instead of every transaction since
