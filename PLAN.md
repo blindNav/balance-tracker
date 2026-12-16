@@ -36,6 +36,10 @@ The app will not copy this bug.
 
 - Kotlin, Jetpack Compose (Material 3), single Activity, Navigation Compose
 - Room (SQLite) + Kotlin Flow; DataStore for settings
+- Text in string resources: `res/values` (English), `res/values-vi` (Vietnamese), one
+  `strings_<area>.xml` per screen area. Per-app language through AppCompat
+  (`AppCompatDelegate.setApplicationLocales`, `ui/Language.kt`); ViewModels hand screens `UiText`
+  (resource id + arguments), never finished sentences.
 - Manual dependency container (`AppContainer` in `BalanceApp.kt`), no DI framework
 - Money stored as `Long` (VND has no decimals) — never `Double`
 - minSdk 26, targetSdk 36, compileSdk 37.2
@@ -126,7 +130,7 @@ Differences from Excel (intentional):
 | Person | Owes you / you owe with the breakdown, their entries, Add entry; edit, archive, delete if unused. |
 | Categories | Add / rename / color / budget / reorder / archive; delete if unused. |
 | Repeating | Monthly entries added on their day; pause / resume, edit, delete. |
-| Settings | Initial balance, data links, export (.xlsx / .csv), backup / restore / auto backup, reminder, app updates, privacy. |
+| Settings | Language, initial balance, data links, export (.xlsx / .csv), backup / restore / auto backup, reminder, app updates, privacy. |
 
 ## 6. Background work
 

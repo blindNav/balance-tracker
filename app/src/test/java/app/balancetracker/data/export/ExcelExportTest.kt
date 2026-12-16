@@ -37,11 +37,11 @@ class ExcelExportTest {
         tx("2026-01-10", 123, cat = 3), // before start date
     )
 
-    private fun export(rows: List<Txn> = txns, people: List<Person> = emptyList()): Map<String, String> {
+    private fun export(rows: List<Txn> = txns, people: List<Person> = emptyList(), labels: ExportLabels = ExportLabels()): Map<String, String> {
         val calc = BalanceCalculator(1_000_000, LocalDate.parse("2026-02-01"), zone)
         val y = calc.year(2026, rows)
         val out = ByteArrayOutputStream()
-        ExcelExport.build(2026, y, categories, rows, "VND", zone, people).write(out)
+        ExcelExport.build(2026, y, categories, rows, "VND", zone, people, labels).write(out)
         val files = mutableMapOf<String, String>()
         ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
             generateSequence { z.nextEntry }.forEach { e -> files[e.name] = z.readBytes().toString(Charsets.UTF_8) }
@@ -168,6 +168,39 @@ class ExcelExportTest {
         assertTrue(tx.contains("Lent") && tx.contains("Borrowed") && tx.contains("Chi") && tx.contains("balance only"))
         val csv = CsvExport.build(rows, categories, zone, people)
         assertTrue(csv.contains("2026-02-02,10:00,lent,,-500000,\"n,\"\"q\"\"\",yes,Chi\r\n"))
+    }
+
+    /** Sheet names are part of the formulas ('Tháng 1'!P4): other names must still add up. */
+    @Test
+    fun vietnamese_sheet_names_and_words_keep_the_formulas() {
+        val vi = ExportLabels(
+            monthNames = (1..12).map { "Tháng $it" },
+            summarySheet = "Tổng hợp",
+            transactionsSheet = "Giao dịch",
+            openingBalance = "Số dư đầu kỳ",
+            lent = "Cho vay",
+            yes = "có",
+            no = "không",
+            type = "Loại",
+        )
+        val rows = txns + loan("2026-02-02", 500_000, LoanKind.LEND)
+        val c = cells(export(rows, people, vi))
+        assertEquals(listOf("Tổng hợp") + (1..12).map { "Tháng $it" } + "Giao dịch", c.keys.toList())
+        val eval = Evaluator(c)
+        c.forEach { (sheet, m) ->
+            m.forEach { (ref, fv) ->
+                val f = fv.first ?: return@forEach
+                assertEquals("$sheet!$ref = $f", fv.second.toLong(), eval.formula(sheet, f))
+            }
+        }
+        assertEquals("'Tổng hợp'!B5", c.getValue("Tháng 1").getValue("D4").first)
+        assertEquals("Số dư đầu kỳ", c.getValue("Tháng 2").getValue("D3").second)
+        assertTrue(c.getValue("Giao dịch").values.any { it.second == "Cho vay" })
+
+        val csv = CsvExport.build(rows, categories, zone, people, vi)
+        assertTrue(csv.startsWith("\uFEFFdate,time,loại,category,amount,note,counted,person\r\n"))
+        assertTrue(csv.contains(",cho vay,,-500000,"))
+        assertTrue(csv.contains(",có,Chi\r\n"))
     }
 
     @Test

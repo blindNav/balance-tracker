@@ -1,8 +1,10 @@
 package app.balancetracker.ui.history
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
+import app.balancetracker.R
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
@@ -23,7 +25,12 @@ import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class Period(val label: String) { ALL("All time"), THIS_MONTH("This month"), LAST_MONTH("Last month"), THIS_YEAR("This year") }
+enum class Period(@StringRes val label: Int) {
+    ALL(R.string.history_period_all),
+    THIS_MONTH(R.string.history_period_this_month),
+    LAST_MONTH(R.string.history_period_last_month),
+    THIS_YEAR(R.string.history_period_this_year),
+}
 
 data class HistoryFilter(
     val text: String = "",

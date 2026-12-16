@@ -9,7 +9,7 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.6.0)
+## Features (v0.7.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
@@ -20,6 +20,8 @@ Full design: [PLAN.md](PLAN.md).
 - **Lent & debt** (Home card, Settings): people you lend to / borrow from, each with what they
   owed before tracking (not in the balance). Entries "I lent", "They paid me back", "I borrowed",
   "I paid back" change the balance but not income / spending; Home shows total lent and total debt.
+- **Language** (Settings): phone language (default), English or Tiếng Việt. Screens, the reminder
+  and the exports follow it. On Android 13+ also in the phone's Settings → Apps → Balance Tracker → Language.
 - **Categories and budgets** (Settings): add, rename, color, reorder, archive; monthly budget per
   spending category with a warning on Home when over.
 - **Repeating transactions** (Settings): salary, rent, subscriptions added on their day each month.
@@ -36,7 +38,7 @@ Full design: [PLAN.md](PLAN.md).
 | What | Location on the phone |
 |---|---|
 | Transactions, categories, budgets, repeating transactions, people (lent / debt) | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
-| Settings (initial balance, backup file) | `/data/data/app.balancetracker/files/datastore/settings.preferences_pb` |
+| Settings (initial balance, backup file, language copy) | `/data/data/app.balancetracker/files/datastore/settings.preferences_pb` |
 
 App-private storage: other apps can't read it, Google cloud backup is off (`allowBackup=false` +
 `data_extraction_rules.xml`),
@@ -136,7 +138,8 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 | Backup file round-trips (v3), still reads v1 / v2, rejects other files, damaged repeating entries and lent / debt entries with the wrong direction | `BackupCodecTest` |
 | Auto backup: waits for the last change, reports failures, a cancelled write is not a failure | `AutoBackupTest` |
 | Settings defaults, storing, restore | `SettingsStoreTest` |
-| Excel export: every formula recomputes to its cached value (with lent / debt too); CSV quoting | `ExcelExportTest` |
+| Excel export: every formula recomputes to its cached value (with lent / debt, with Vietnamese sheet names); CSV quoting | `ExcelExportTest` |
+| English and Vietnamese have the same strings and placeholders; date patterns are valid | `StringResourcesTest` |
 | Repeating transactions: month-end clamp, catch-up, no duplicates | `RecurringPlannerTest` |
 | Reminder time (today / tomorrow) | `ReminderTest` |
 | "Today" moves on at midnight and when the app is opened again (fake clock) | `TodayTest` |

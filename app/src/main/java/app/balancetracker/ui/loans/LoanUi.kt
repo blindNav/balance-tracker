@@ -17,8 +17,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.balancetracker.R
 import app.balancetracker.data.PersonBalance
 import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.Person
@@ -26,44 +28,52 @@ import app.balancetracker.ui.components.ConfirmDeleteDialog
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.parseAmount
 
-/** Choice in the entry form. */
+/** Choice in the entry form ("I lent", …), in the app language. */
 val LoanKind.choiceLabel: String
-    get() = when (this) {
-        LoanKind.LEND -> "I lent"
-        LoanKind.LENT_REPAID -> "They paid me back"
-        LoanKind.BORROW -> "I borrowed"
-        LoanKind.DEBT_REPAID -> "I paid back"
-    }
+    @Composable get() = stringResource(
+        when (this) {
+            LoanKind.LEND -> R.string.loans_choice_lend
+            LoanKind.LENT_REPAID -> R.string.loans_choice_lent_repaid
+            LoanKind.BORROW -> R.string.loans_choice_borrow
+            LoanKind.DEBT_REPAID -> R.string.loans_choice_debt_repaid
+        },
+    )
 
 /** Title of an entry in a list: "Lent to An", "An paid back", … */
-fun LoanKind.entryTitle(name: String): String = when (this) {
-    LoanKind.LEND -> "Lent to $name"
-    LoanKind.LENT_REPAID -> "$name paid back"
-    LoanKind.BORROW -> "Borrowed from $name"
-    LoanKind.DEBT_REPAID -> "Paid back $name"
-}
+@Composable
+fun LoanKind.entryTitle(name: String): String = stringResource(
+    when (this) {
+        LoanKind.LEND -> R.string.loans_entry_lend
+        LoanKind.LENT_REPAID -> R.string.loans_entry_lent_repaid
+        LoanKind.BORROW -> R.string.loans_entry_borrow
+        LoanKind.DEBT_REPAID -> R.string.loans_entry_debt_repaid
+    },
+    name,
+)
 
 /** What saving the entry does, shown under the form. */
-fun LoanKind.effect(name: String): String = when (this) {
-    LoanKind.LEND -> "Lowers your balance and adds to what $name owes you."
-    LoanKind.LENT_REPAID -> "Raises your balance and lowers what $name owes you."
-    LoanKind.BORROW -> "Raises your balance and adds to what you owe $name."
-    LoanKind.DEBT_REPAID -> "Lowers your balance and lowers what you owe $name."
-} + " Not counted as income or spending."
+@Composable
+fun LoanKind.effect(name: String): String = stringResource(
+    when (this) {
+        LoanKind.LEND -> R.string.loans_effect_lend
+        LoanKind.LENT_REPAID -> R.string.loans_effect_lent_repaid
+        LoanKind.BORROW -> R.string.loans_effect_borrow
+        LoanKind.DEBT_REPAID -> R.string.loans_effect_debt_repaid
+    },
+    name,
+)
 
 /** Lent / debt amounts: not income or spending, so not green / red. */
 val LoanColor: Color
     @Composable get() = MaterialTheme.colorScheme.tertiary
 
-const val UNKNOWN_PERSON = "Unknown person"
-
 /** "Owes you 500.000 ₫ · You owe 0 ₫", or "Settled". */
+@Composable
 fun PersonBalance.statusText(): String {
-    val parts = buildList {
-        if (owesYou != 0L) add("Owes you ${formatVnd(owesYou)}")
-        if (youOwe != 0L) add("You owe ${formatVnd(youOwe)}")
-    }
-    return parts.joinToString(" · ").ifEmpty { "Settled" }
+    val owes = if (owesYou != 0L) stringResource(R.string.loans_owes_you, formatVnd(owesYou)) else null
+    val owe = if (youOwe != 0L) stringResource(R.string.loans_you_owe, formatVnd(youOwe)) else null
+    val settled = stringResource(R.string.loans_settled)
+    return listOfNotNull(owes, owe).joinToString(" · ").ifEmpty { settled }
 }
 
 /** Add ([original] == null) or edit a person: name and the amounts from before tracking. */
@@ -82,27 +92,33 @@ fun PersonDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (original == null) "New person" else "Edit person") },
+        title = { Text(stringResource(if (original == null) R.string.loans_person_new else R.string.loans_person_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.loans_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                AmountField(lentText, { lentText = it }, "Already owes you (optional)")
-                AmountField(debtText, { debtText = it }, "You already owe (optional)")
+                AmountField(lentText, { lentText = it }, stringResource(R.string.loans_already_owes_you))
+                AmountField(debtText, { debtText = it }, stringResource(R.string.loans_you_already_owe))
                 Text(
-                    "Amounts from before you started tracking. They do not change your balance.",
+                    stringResource(R.string.loans_initial_note),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (original != null && (onArchive != null || onDelete != null)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onArchive != null) TextButton(onClick = onArchive) { Text(if (original.archived) "Unarchive" else "Archive") }
+                        if (onArchive != null) {
+                            TextButton(onClick = onArchive) {
+                                Text(stringResource(if (original.archived) R.string.common_unarchive else R.string.common_archive))
+                            }
+                        }
                         if (onDelete != null) {
-                            TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { confirmDelete = true }) {
+                                Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }
@@ -112,15 +128,15 @@ fun PersonDialog(
             TextButton(
                 enabled = name.isNotBlank(),
                 onClick = { onSave(name, parseAmount(lentText) ?: 0, parseAmount(debtText) ?: 0) },
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.common_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 
     if (confirmDelete && original != null && onDelete != null) {
         ConfirmDeleteDialog(
-            title = "Delete \"${original.name}\"?",
-            text = "Only possible when no entry names them. This cannot be undone.",
+            title = stringResource(R.string.loans_delete_title, original.name),
+            text = stringResource(R.string.loans_delete_text),
             onDismiss = { confirmDelete = false },
             onConfirm = onDelete,
         )

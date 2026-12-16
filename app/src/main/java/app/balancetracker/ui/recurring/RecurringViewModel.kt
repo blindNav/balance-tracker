@@ -3,8 +3,10 @@ package app.balancetracker.ui.recurring
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
+import app.balancetracker.R
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Recurring
+import app.balancetracker.ui.UiText
 import app.balancetracker.ui.whileSubscribed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,15 +27,16 @@ class RecurringViewModel(private val c: AppContainer) : ViewModel() {
 
     val categoryMap: StateFlow<Map<Long, Category>> = c.categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    /** A snackbar message, turned into words on screen (UiText.asString). */
+    private val _message = MutableStateFlow<UiText?>(null)
+    val message: StateFlow<UiText?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
     /** Saves, then adds anything already due (e.g. a first date in the past). */
     fun save(r: Recurring, onDone: () -> Unit) = viewModelScope.launch {
         if (r.id == 0L) dao.insert(r) else dao.update(r)
         val added = c.applyRecurringNow()
-        if (added > 0) _message.value = "Added $added transaction(s) that were already due"
+        if (added > 0) _message.value = UiText.plural(R.plurals.recurring_added_due, added)
         onDone()
     }
 

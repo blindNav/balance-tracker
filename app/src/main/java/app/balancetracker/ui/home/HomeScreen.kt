@@ -18,9 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.components.MoneyLine
@@ -55,27 +57,27 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
     ) {
         item(key = "update") { UpdateBanner() }
         item(key = "balance") {
-            SectionCard("Balance") {
+            SectionCard(stringResource(R.string.common_balance)) {
                 Text(
-                    balance?.let(::formatVnd) ?: "Set your initial balance in Settings",
+                    balance?.let(::formatVnd) ?: stringResource(R.string.home_set_initial_balance),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
         item(key = "today") {
-            SectionCard("Today", Modifier.clickable { onOpenDay(todayDate) }) {
-                MoneyLine("Spending", today.expense, ExpenseColor)
-                if (today.income > 0) MoneyLine("Income", today.income, IncomeColor)
-                Text("See today's details →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            SectionCard(stringResource(R.string.common_today), Modifier.clickable { onOpenDay(todayDate) }) {
+                MoneyLine(stringResource(R.string.common_spending), today.expense, ExpenseColor)
+                if (today.income > 0) MoneyLine(stringResource(R.string.common_income), today.income, IncomeColor)
+                Text(stringResource(R.string.home_see_today), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             }
         }
         item(key = "month") {
-            SectionCard("This month") {
-                MoneyLine("Income", month.income, IncomeColor)
-                MoneyLine("Spending", month.expense, ExpenseColor)
+            SectionCard(stringResource(R.string.home_this_month)) {
+                MoneyLine(stringResource(R.string.common_income), month.income, IncomeColor)
+                MoneyLine(stringResource(R.string.common_spending), month.expense, ExpenseColor)
                 HorizontalDivider()
-                MoneyLine("Net", month.income - month.expense, MaterialTheme.colorScheme.onSurface)
+                MoneyLine(stringResource(R.string.home_net), month.income - month.expense, MaterialTheme.colorScheme.onSurface)
             }
         }
         if (budgets.isNotEmpty()) {
@@ -84,13 +86,13 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
         loans?.let { s ->
             item(key = "loans") {
                 LoanTotalsCard(s, Modifier.clickable(onClick = onOpenLoans), showNote = false) {
-                    Text("See people →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.home_see_people), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        item(key = "recent") { Text("Recent transactions", style = MaterialTheme.typography.titleMedium) }
+        item(key = "recent") { Text(stringResource(R.string.home_recent), style = MaterialTheme.typography.titleMedium) }
         if (recent.isEmpty()) {
-            item(key = "empty") { Text("No transactions yet. Tap Add to enter one.", style = MaterialTheme.typography.bodyMedium) }
+            item(key = "empty") { Text(stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyMedium) }
         }
         items(recent, key = { it.id }) { txn ->
             TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) }, person = txn.personId?.let(people::get))
@@ -103,7 +105,11 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
 private fun BudgetCard(budgets: List<BudgetStatus>) {
     val over = budgets.filter { it.over }
     SectionCard(
-        if (over.isEmpty()) "Budgets this month" else "Over budget: ${over.joinToString { it.category.name }}",
+        if (over.isEmpty()) {
+            stringResource(R.string.home_budgets_this_month)
+        } else {
+            stringResource(R.string.home_over_budget, over.joinToString { it.category.name })
+        },
         container = if (over.isEmpty()) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.errorContainer,
     ) {
         budgets.forEach { b ->

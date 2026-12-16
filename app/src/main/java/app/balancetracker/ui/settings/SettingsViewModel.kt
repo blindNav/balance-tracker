@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.data.AppSettings
+import app.balancetracker.ui.AppLanguage
+import app.balancetracker.ui.Languages
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -15,6 +17,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setInitialBalance(amount: Long, epochDay: Long) =
         viewModelScope.launch { c.settingsStore.setInitialBalance(amount, epochDay) }
+
+    /** Keeps a copy for the reminder / exports (below Android 13), then switches the screens. */
+    fun setLanguage(lang: AppLanguage) = viewModelScope.launch {
+        c.settingsStore.setLanguage(lang.tag)
+        Languages.apply(lang)
+    }
 
     fun finishOnboarding(onDone: () -> Unit) = viewModelScope.launch {
         c.settingsStore.setOnboardingDone()

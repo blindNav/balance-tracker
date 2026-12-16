@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import app.balancetracker.R
 import app.balancetracker.appContainer
 import app.balancetracker.data.AppSettings
+import app.balancetracker.ui.Languages
 import app.balancetracker.ui.MainActivity
 import app.balancetracker.ui.formatVnd
 import kotlinx.coroutines.CoroutineScope
@@ -97,10 +98,11 @@ object Reminder {
         val any = totals.expense > 0 || totals.income > 0
         if (s.reminderOnlyIfEmpty && any) return
 
+        val text = Languages.localized(context, s.language) // the app language, not only the phone's
         val nm = context.getSystemService(NotificationManager::class.java)
         nm?.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Daily reminder", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Reminds you to enter today's spending"
+            NotificationChannel(CHANNEL, text.getString(R.string.reminder_channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = text.getString(R.string.reminder_channel_description)
             },
         )
         val open = PendingIntent.getActivity(
@@ -108,11 +110,11 @@ object Reminder {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val text = if (any) "Today so far: spent ${formatVnd(totals.expense)}. Anything else?" else "Nothing entered today yet. Tap to add your spending."
+        val body = if (any) text.getString(R.string.reminder_text_some, formatVnd(totals.expense)) else text.getString(R.string.reminder_text_none)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Balance Tracker")
-            .setContentText(text)
+            .setContentTitle(text.getString(R.string.app_name))
+            .setContentText(body)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

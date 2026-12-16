@@ -24,9 +24,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.SectionCard
 import app.balancetracker.ui.components.SwitchRow
 import app.balancetracker.ui.formatDateTime
@@ -57,58 +61,74 @@ fun BackupSection(backupControls: Boolean = true, onRestored: () -> Unit = {}) {
         uri?.let(vm::prepareRestore)
     }
 
-    SectionCard(if (backupControls) "Backup to Google Drive" else "Have a backup file?") {
+    SectionCard(stringResource(if (backupControls) R.string.backupui_title else R.string.backupui_title_onboarding)) {
         if (backupControls) {
             Text(
-                "Saves all your data in one file. Tap \"Choose backup file\", open the menu (☰) in the " +
-                    "picker, choose Drive and a folder, then Save. After that, \"Back up now\" updates the same file.",
+                stringResource(R.string.backupui_info),
                 style = MaterialTheme.typography.bodySmall,
             )
             val fileName = rememberDisplayName(s.backupUri)
             Text(
-                if (s.backupUri == null) "Backup file: not chosen" else "Backup file: ${fileName ?: "chosen"}",
+                when {
+                    s.backupUri == null -> stringResource(R.string.backupui_file_not_chosen)
+                    fileName == null -> stringResource(R.string.backupui_file_chosen)
+                    else -> stringResource(R.string.backupui_file_name, fileName)
+                },
             )
-            Text("Last backup: " + (s.lastBackupMillis?.let(::formatDateTime) ?: "never"))
+            Text(
+                s.lastBackupMillis?.let { stringResource(R.string.backupui_last_backup, formatDateTime(it)) }
+                    ?: stringResource(R.string.backupui_last_backup_never),
+            )
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.backupUri != null) Button(enabled = !busy, onClick = vm::backupNow) { Text("Back up now") }
+                if (s.backupUri != null) {
+                    Button(enabled = !busy, onClick = vm::backupNow) { Text(stringResource(R.string.backupui_back_up_now)) }
+                }
                 OutlinedButton(enabled = !busy, onClick = { createFile.launch(DEFAULT_FILE_NAME) }) {
-                    Text(if (s.backupUri == null) "Choose backup file" else "Change file")
+                    Text(stringResource(if (s.backupUri == null) R.string.backupui_choose_file else R.string.backupui_change_file))
                 }
             }
             if (s.backupUri != null) {
                 SwitchRow(
-                    title = "Back up automatically",
-                    subtitle = "Updates the file a few seconds after each change, while the app is open.",
+                    title = stringResource(R.string.backupui_auto),
+                    subtitle = stringResource(R.string.backupui_auto_info),
                     checked = s.autoBackup,
                     onCheckedChange = { vm.setAutoBackup(it) },
                 )
                 if (s.autoBackup && autoError != null) {
-                    Text("Auto backup failed: $autoError", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.backupui_auto_failed, autoError.orEmpty()), color = MaterialTheme.colorScheme.error)
                 }
             }
         } else {
-            Text("Restore your data from a backup file (for example, from Google Drive).")
+            Text(stringResource(R.string.backupui_restore_info))
         }
 
-        OutlinedButton(enabled = !busy, onClick = { openFile.launch(arrayOf("*/*")) }) { Text("Restore from file") }
+        OutlinedButton(enabled = !busy, onClick = { openFile.launch(arrayOf("*/*")) }) {
+            Text(stringResource(R.string.backupui_restore_from_file))
+        }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        message?.let { Text(it.asString(), style = MaterialTheme.typography.bodyMedium) }
     }
 
     pending?.let { p ->
         AlertDialog(
             onDismissRequest = vm::cancelRestore,
-            title = { Text("Replace all data?") },
+            title = { Text(stringResource(R.string.backupui_replace_title)) },
             text = {
                 Text(
-                    "Backup from ${formatDateTime(p.data.exportedAt)} (app ${p.data.appVersion}): " +
-                        "${p.data.transactions.size} transactions, ${p.data.categories.size} categories.\n\n" +
-                        "Everything currently in the app will be replaced. This cannot be undone.",
+                    stringResource(
+                        R.string.backupui_replace_text,
+                        formatDateTime(p.data.exportedAt),
+                        p.data.appVersion,
+                        pluralStringResource(R.plurals.backupui_count_transactions, p.data.transactions.size, p.data.transactions.size),
+                        pluralStringResource(R.plurals.backupui_count_categories, p.data.categories.size, p.data.categories.size),
+                    ),
                 )
             },
-            confirmButton = { TextButton(onClick = { vm.confirmRestore(onRestored) }) { Text("Replace") } },
-            dismissButton = { TextButton(onClick = vm::cancelRestore) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmRestore(onRestored) }) { Text(stringResource(R.string.backupui_replace)) }
+            },
+            dismissButton = { TextButton(onClick = vm::cancelRestore) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

@@ -3,11 +3,13 @@ package app.balancetracker.ui.loans
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
+import app.balancetracker.R
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.PersonBalance
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
+import app.balancetracker.ui.UiText
 import app.balancetracker.ui.whileSubscribed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,8 +20,9 @@ import kotlinx.coroutines.launch
 
 /** Shared by the people list and one person's screen: messages and person edits. */
 abstract class PeopleEditViewModel(protected val c: AppContainer) : ViewModel() {
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    /** A snackbar message, turned into words on screen (UiText.asString). */
+    private val _message = MutableStateFlow<UiText?>(null)
+    val message: StateFlow<UiText?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
     /** Adds ([existing] == null) or updates a person; [onDone] runs only when saved. */
@@ -27,7 +30,7 @@ abstract class PeopleEditViewModel(protected val c: AppContainer) : ViewModel() 
         if (name.isBlank()) return@launch
         when (val r = c.peopleRepo.save(existing, name, initialLent, initialDebt)) {
             is PeopleRepository.SaveResult.Saved -> onDone()
-            is PeopleRepository.SaveResult.NameTaken -> _message.value = "\"${r.name}\" already exists"
+            is PeopleRepository.SaveResult.NameTaken -> _message.value = UiText.res(R.string.loans_name_taken, r.name)
         }
     }
 
@@ -38,7 +41,7 @@ abstract class PeopleEditViewModel(protected val c: AppContainer) : ViewModel() 
         if (c.peopleRepo.deleteIfUnused(p)) {
             onDone()
         } else {
-            _message.value = "\"${p.name}\" has entries — archive them instead"
+            _message.value = UiText.res(R.string.loans_has_entries, p.name)
         }
     }
 }

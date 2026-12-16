@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Main screen tabs (Home, Month, Year, History), the Day screen and the shared components in
+    ui/components. Amounts and dates are filled in by the code.
+-->
+<resources>
+    <!-- Main screen: bottom bar labels and top bar titles ("Balance Tracker" is app_name) -->
+    <string name="main_tab_home">Home</string>
+    <string name="main_tab_month">Month</string>
+    <string name="main_tab_year">Year</string>
+    <string name="main_title_year">Year summary</string>
+    <string name="main_tab_history">History</string>
+
+    <!-- Home tab -->
+    <string name="home_set_initial_balance">Set your initial balance in Settings</string>
+    <string name="home_see_today">See today\'s details →</string>
+    <string name="home_this_month">This month</string>
+    <!-- Income minus spending of this month -->
+    <string name="home_net">Net</string>
+    <string name="home_see_people">See people →</string>
+    <string name="home_recent">Recent transactions</string>
+    <string name="home_empty">No transactions yet. Tap Add to enter one.</string>
+    <string name="home_budgets_this_month">Budgets this month</string>
+    <!-- %1$s = category names, comma separated -->
+    <string name="home_over_budget">Over budget: %1$s</string>
+
+    <!-- Day screen -->
+    <string name="day_title">Day</string>
+    <string name="day_before_start">Before your starting date: these transactions are not counted.</string>
+    <!-- %1$s = the starting date -->
+    <string name="day_before_start_with_date">Before your starting date (%1$s): these transactions are not counted.</string>
+    <string name="day_summary">Summary</string>
+    <string name="day_balance_start">Balance at start of day</string>
+    <string name="day_balance_end">Balance at end of day</string>
+    <!-- %1$d = number of transactions -->
+    <string name="day_transactions">Transactions (%1$d)</string>
+    <string name="day_empty">Nothing on this day.</string>
+
+    <!-- Month and Year tabs -->
+    <string name="stats_summary">Summary</string>
+    <string name="stats_opening_balance">Opening balance</string>
+    <string name="stats_income_less_spending">Income less spending</string>
+    <string name="stats_remaining_balance">Remaining balance</string>
+    <string name="stats_spending_by_category">Spending by category</string>
+    <string name="stats_income_by_category">Income by category</string>
+    <string name="stats_daily">Daily</string>
+    <string name="stats_month_empty">No transactions this month.</string>
+    <string name="stats_calendar">Calendar</string>
+    <!-- Small label under a day's end-of-day balance -->
+    <string name="stats_day_balance">balance</string>
+    <!-- Number of transactions of a day, after its date -->
+    <plurals name="stats_day_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <!-- %1$d = the year, e.g. 2026 -->
+    <string name="stats_year_title">Year %1$d</string>
+    <string name="stats_total_income">Total income</string>
+    <string name="stats_total_spending">Total spending</string>
+    <string name="stats_closing_balance">Closing balance</string>
+    <string name="stats_months">Months</string>
+    <!-- Small label under a month's closing balance -->
+    <string name="stats_month_closing">closing</string>
+    <string name="stats_before_start">Before your starting date. Nothing is counted for this period.</string>
+    <!-- %1$s = the starting date -->
+    <string name="stats_before_start_with_date">Before your starting date (%1$s). Nothing is counted for this period.</string>
+
+    <!-- History tab -->
+    <string name="history_search_hint">Search note, category, person or amount</string>
+    <!-- Clears the search text -->
+    <string name="history_clear">Clear</string>
+    <string name="history_period_all">All time</string>
+    <string name="history_period_this_month">This month</string>
+    <string name="history_period_last_month">Last month</string>
+    <string name="history_period_this_year">This year</string>
+    <!-- Type filter: income and spending -->
+    <string name="history_type_all">All</string>
+    <string name="history_any_category">Any category</string>
+    <plurals name="history_transactions">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <!-- %1$s = amount -->
+    <string name="history_spent">Spent %1$s</string>
+    <!-- %1$s = amount -->
+    <string name="history_received">Received %1$s</string>
+    <!-- %1$d = all matches (more than %2$d), %2$d = how many are listed -->
+    <string name="history_limited">The totals cover all %1$d. The list shows the newest %2$d; narrow the filters to see older ones.</string>
+    <string name="history_empty">No matching transactions.</string>
+
+    <!-- Shared components -->
+    <string name="comp_txn_deleted">Transaction deleted</string>
+    <string name="comp_current_balance">Current balance (VND)</string>
+    <string name="comp_current_balance_hint">Enter the balance shown in your bank app</string>
+    <!-- %1$s = date the initial balance applies from -->
+    <string name="comp_balance_from">From %1$s</string>
+    <string name="comp_balance_not_counted">Transactions before this date are not counted.</string>
+    <!-- Confirms the date / time picker -->
+    <string name="comp_ok">OK</string>
+    <string name="comp_nothing_yet">Nothing yet.</string>
+    <!-- %1$d = percent used, %2$s = the monthly budget -->
+    <string name="comp_budget_used">%1$d%% of budget %2$s</string>
+    <!-- %1$d = percent used, %2$s = the monthly budget, %3$s = amount over it -->
+    <string name="comp_budget_used_over">%1$d%% of budget %2$s — over by %3$s</string>
+    <string name="comp_not_counted_own_transfer">Not counted (own transfer)</string>
+    <!-- Under a lent / debt entry -->
+    <string name="comp_balance_only">Balance only — not income or spending</string>
+</resources>

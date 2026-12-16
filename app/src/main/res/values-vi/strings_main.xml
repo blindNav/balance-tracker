@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_tab_home">Trang chủ</string>
+    <string name="main_tab_month">Tháng</string>
+    <string name="main_tab_year">Năm</string>
+    <string name="main_title_year">Tổng kết năm</string>
+    <string name="main_tab_history">Lịch sử</string>
+
+    <string name="home_set_initial_balance">Hãy nhập số dư ban đầu trong Cài đặt</string>
+    <string name="home_see_today">Xem chi tiết hôm nay →</string>
+    <string name="home_this_month">Tháng này</string>
+    <string name="home_net">Thu trừ chi</string>
+    <string name="home_see_people">Xem từng người →</string>
+    <string name="home_recent">Giao dịch gần đây</string>
+    <string name="home_empty">Chưa có giao dịch nào. Chạm Thêm để nhập giao dịch.</string>
+    <string name="home_budgets_this_month">Ngân sách tháng này</string>
+    <string name="home_over_budget">Vượt ngân sách: %1$s</string>
+
+    <string name="day_title">Ngày</string>
+    <string name="day_before_start">Trước ngày bắt đầu của bạn: các giao dịch này không được tính.</string>
+    <string name="day_before_start_with_date">Trước ngày bắt đầu của bạn (%1$s): các giao dịch này không được tính.</string>
+    <string name="day_summary">Tổng quan</string>
+    <string name="day_balance_start">Số dư đầu ngày</string>
+    <string name="day_balance_end">Số dư cuối ngày</string>
+    <string name="day_transactions">Giao dịch (%1$d)</string>
+    <string name="day_empty">Không có giao dịch nào trong ngày này.</string>
+
+    <string name="stats_summary">Tổng quan</string>
+    <string name="stats_opening_balance">Số dư đầu kỳ</string>
+    <string name="stats_income_less_spending">Thu trừ chi</string>
+    <string name="stats_remaining_balance">Số dư còn lại</string>
+    <string name="stats_spending_by_category">Chi tiêu theo danh mục</string>
+    <string name="stats_income_by_category">Thu nhập theo danh mục</string>
+    <string name="stats_daily">Theo ngày</string>
+    <string name="stats_month_empty">Tháng này chưa có giao dịch nào.</string>
+    <string name="stats_calendar">Lịch</string>
+    <string name="stats_day_balance">số dư</string>
+    <plurals name="stats_day_items">
+        <item quantity="other">%1$d giao dịch</item>
+    </plurals>
+    <string name="stats_year_title">Năm %1$d</string>
+    <string name="stats_total_income">Tổng thu nhập</string>
+    <string name="stats_total_spending">Tổng chi tiêu</string>
+    <string name="stats_closing_balance">Số dư cuối kỳ</string>
+    <string name="stats_months">Các tháng</string>
+    <string name="stats_month_closing">cuối kỳ</string>
+    <string name="stats_before_start">Trước ngày bắt đầu của bạn. Kỳ này không được tính.</string>
+    <string name="stats_before_start_with_date">Trước ngày bắt đầu của bạn (%1$s). Kỳ này không được tính.</string>
+
+    <string name="history_search_hint">Tìm theo ghi chú, danh mục, người hoặc số tiền</string>
+    <string name="history_clear">Xóa tìm kiếm</string>
+    <string name="history_period_all">Mọi lúc</string>
+    <string name="history_period_this_month">Tháng này</string>
+    <string name="history_period_last_month">Tháng trước</string>
+    <string name="history_period_this_year">Năm nay</string>
+    <string name="history_type_all">Tất cả</string>
+    <string name="history_any_category">Mọi danh mục</string>
+    <plurals name="history_transactions">
+        <item quantity="other">%1$d giao dịch</item>
+    </plurals>
+    <string name="history_spent">Đã chi %1$s</string>
+    <string name="history_received">Đã nhận %1$s</string>
+    <string name="history_limited">Tổng cộng tính trên cả %1$d giao dịch. Danh sách chỉ hiện %2$d giao dịch mới nhất; hãy thu hẹp bộ lọc để xem các giao dịch cũ hơn.</string>
+    <string name="history_empty">Không có giao dịch phù hợp.</string>
+
+    <string name="comp_txn_deleted">Đã xóa giao dịch</string>
+    <string name="comp_current_balance">Số dư hiện tại (VND)</string>
+    <string name="comp_current_balance_hint">Nhập số dư đang hiển thị trong ứng dụng ngân hàng của bạn</string>
+    <string name="comp_balance_from">Từ %1$s</string>
+    <string name="comp_balance_not_counted">Giao dịch trước ngày này không được tính.</string>
+    <string name="comp_ok">OK</string>
+    <string name="comp_nothing_yet">Chưa có gì.</string>
+    <string name="comp_budget_used">Đã dùng %1$d%% ngân sách %2$s</string>
+    <string name="comp_budget_used_over">Đã dùng %1$d%% ngân sách %2$s — vượt %3$s</string>
+    <string name="comp_not_counted_own_transfer">Không tính (chuyển giữa tài khoản của tôi)</string>
+    <string name="comp_balance_only">Chỉ tính vào số dư — không phải thu nhập hay chi tiêu</string>
+</resources>

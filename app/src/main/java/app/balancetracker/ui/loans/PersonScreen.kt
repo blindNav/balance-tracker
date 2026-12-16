@@ -27,10 +27,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.PersonBalance
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.MoneyLine
@@ -45,12 +48,13 @@ fun PersonScreen(personId: Long, onBack: () -> Unit, onOpenTxn: (Long) -> Unit, 
     val state by vm.state.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
     var editing by rememberSaveable { mutableStateOf(false) }
     UndoDeleteEffect(snackbar)
 
     LaunchedEffect(message) {
-        message?.let {
+        messageText?.let {
             snackbar.showSnackbar(it)
             vm.messageShown()
         }
@@ -63,12 +67,25 @@ fun PersonScreen(personId: Long, onBack: () -> Unit, onOpenTxn: (Long) -> Unit, 
 
     Scaffold(
         topBar = {
-            BackTopBar(person?.let { if (it.archived) "${it.name} (archived)" else it.name } ?: "", onBack) {
-                if (person != null) IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, contentDescription = "Edit person") }
+            val title = when {
+                person == null -> ""
+                person.archived -> stringResource(R.string.common_archived_name, person.name)
+                else -> person.name
+            }
+            BackTopBar(title, onBack) {
+                if (person != null) {
+                    IconButton(onClick = { editing = true }) {
+                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.loans_person_edit))
+                    }
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { if (person != null) AddFab("Add entry", onClick = { onAdd(personId) }) },
+        floatingActionButton = {
+            if (person != null) {
+                AddFab(stringResource(R.string.loans_add_entry), onClick = { onAdd(personId) }, text = stringResource(R.string.common_add))
+            }
+        },
     ) { padding ->
         if (b == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -84,8 +101,8 @@ fun PersonScreen(personId: Long, onBack: () -> Unit, onOpenTxn: (Long) -> Unit, 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "lent") { BreakdownCard(b) }
-            item(key = "entries-title") { Text("Entries (${entries.size})", style = MaterialTheme.typography.titleMedium) }
-            if (entries.isEmpty()) item(key = "empty") { Text("No entries yet. Tap Add to enter one.") }
+            item(key = "entries-title") { Text(stringResource(R.string.loans_entries, entries.size), style = MaterialTheme.typography.titleMedium) }
+            if (entries.isEmpty()) item(key = "empty") { Text(stringResource(R.string.loans_entries_empty)) }
             items(entries, key = { it.id }) { t ->
                 TxnRow(t, category = null, onClick = { onOpenTxn(t.id) }, person = person)
                 HorizontalDivider()
@@ -109,18 +126,18 @@ fun PersonScreen(personId: Long, onBack: () -> Unit, onOpenTxn: (Long) -> Unit, 
 
 @Composable
 private fun BreakdownCard(b: PersonBalance) {
-    SectionCard("Owes you") {
-        MoneyLine("Before tracking", b.initialLent, MaterialTheme.colorScheme.onSurface)
-        MoneyLine("You lent", b.lent, LoanColor)
-        MoneyLine("They paid back", -b.lentRepaid, LoanColor)
+    SectionCard(stringResource(R.string.loans_owes_you_title)) {
+        MoneyLine(stringResource(R.string.loans_before_tracking), b.initialLent, MaterialTheme.colorScheme.onSurface)
+        MoneyLine(stringResource(R.string.loans_you_lent), b.lent, LoanColor)
+        MoneyLine(stringResource(R.string.loans_they_paid_back), -b.lentRepaid, LoanColor)
         HorizontalDivider()
-        MoneyLine("Owes you now", b.owesYou, MaterialTheme.colorScheme.primary)
+        MoneyLine(stringResource(R.string.loans_owes_you_now), b.owesYou, MaterialTheme.colorScheme.primary)
     }
-    SectionCard("You owe", Modifier.padding(top = 8.dp)) {
-        MoneyLine("Before tracking", b.initialDebt, MaterialTheme.colorScheme.onSurface)
-        MoneyLine("You borrowed", b.borrowed, LoanColor)
-        MoneyLine("You paid back", -b.debtRepaid, LoanColor)
+    SectionCard(stringResource(R.string.loans_you_owe_title), Modifier.padding(top = 8.dp)) {
+        MoneyLine(stringResource(R.string.loans_before_tracking), b.initialDebt, MaterialTheme.colorScheme.onSurface)
+        MoneyLine(stringResource(R.string.loans_you_borrowed), b.borrowed, LoanColor)
+        MoneyLine(stringResource(R.string.loans_you_paid_back), -b.debtRepaid, LoanColor)
         HorizontalDivider()
-        MoneyLine("You owe now", b.youOwe, MaterialTheme.colorScheme.primary)
+        MoneyLine(stringResource(R.string.loans_you_owe_now), b.youOwe, MaterialTheme.colorScheme.primary)
     }
 }

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Add / edit transaction -->
+    <string name="txn_edit_title">Sửa giao dịch</string>
+    <string name="txn_amount_label">Số tiền (VND)</string>
+    <string name="txn_amount_hint">Nhập số tiền</string>
+    <string name="txn_category">Danh mục</string>
+    <string name="txn_note_label">Ghi chú (không bắt buộc)</string>
+    <string name="txn_transfer">Chuyển tiền giữa các tài khoản của tôi</string>
+    <string name="txn_transfer_hint">Không tính vào số dư và tổng</string>
+    <string name="txn_pick_person">Hãy chọn người</string>
+    <string name="txn_pick_category">Hãy chọn danh mục</string>
+    <string name="txn_delete_title">Xóa giao dịch này?</string>
+    <string name="txn_delete_text">Bạn có thể hoàn tác ngay sau khi xóa.</string>
+    <string name="txn_what_happened">Loại giao dịch</string>
+    <string name="txn_person">Người</string>
+
+    <!-- Lent & debt: list of people and totals -->
+    <string name="loans_title">Cho vay &amp; nợ</string>
+    <string name="loans_add_person">Thêm người</string>
+    <string name="loans_people">Danh sách người</string>
+    <string name="loans_empty">Chưa có ai. Chạm Thêm người, hoặc chọn \"Cho vay / Nợ\" khi thêm giao dịch.</string>
+    <string name="loans_total_lent">Cho vay — người khác nợ bạn</string>
+    <string name="loans_total_debt">Nợ — bạn đang nợ</string>
+    <string name="loans_totals_note">Không tính vào thu nhập hay chi tiêu. Cho vay và trả nợ làm thay đổi số dư; các khoản từ trước khi theo dõi thì không.</string>
+
+    <!-- Kinds of lent / debt entry, as choices in the entry form -->
+    <string name="loans_choice_lend">Tôi cho vay</string>
+    <string name="loans_choice_lent_repaid">Họ đã trả tôi</string>
+    <string name="loans_choice_borrow">Tôi vay</string>
+    <string name="loans_choice_debt_repaid">Tôi đã trả nợ</string>
+
+    <!-- Title of an entry in a list; %1$s = the person's name -->
+    <string name="loans_entry_lend">Cho %1$s vay</string>
+    <string name="loans_entry_lent_repaid">%1$s đã trả</string>
+    <string name="loans_entry_borrow">Vay của %1$s</string>
+    <string name="loans_entry_debt_repaid">Đã trả %1$s</string>
+
+    <!-- What saving the entry does, shown under the form; %1$s = the person's name -->
+    <string name="loans_effect_lend">Giảm số dư của bạn và tăng khoản %1$s nợ bạn. Không tính là thu nhập hay chi tiêu.</string>
+    <string name="loans_effect_lent_repaid">Tăng số dư của bạn và giảm khoản %1$s nợ bạn. Không tính là thu nhập hay chi tiêu.</string>
+    <string name="loans_effect_borrow">Tăng số dư của bạn và tăng khoản bạn nợ %1$s. Không tính là thu nhập hay chi tiêu.</string>
+    <string name="loans_effect_debt_repaid">Giảm số dư của bạn và giảm khoản bạn nợ %1$s. Không tính là thu nhập hay chi tiêu.</string>
+
+    <!-- A person's status; %1$s = an amount such as "500.000 ₫" -->
+    <string name="loans_owes_you">Nợ bạn %1$s</string>
+    <string name="loans_you_owe">Bạn nợ %1$s</string>
+    <string name="loans_settled">Đã tất toán</string>
+
+    <!-- Add / edit person dialog -->
+    <string name="loans_person_new">Người mới</string>
+    <string name="loans_person_edit">Sửa thông tin người</string>
+    <string name="loans_name">Tên</string>
+    <string name="loans_already_owes_you">Đã nợ bạn từ trước (không bắt buộc)</string>
+    <string name="loans_you_already_owe">Bạn đã nợ từ trước (không bắt buộc)</string>
+    <string name="loans_initial_note">Các khoản từ trước khi bạn bắt đầu theo dõi. Không làm thay đổi số dư.</string>
+    <string name="loans_delete_title">Xóa \"%1$s\"?</string>
+    <string name="loans_delete_text">Chỉ xóa được khi không có khoản nào ghi tên người này. Không thể hoàn tác.</string>
+    <string name="loans_name_taken">\"%1$s\" đã tồn tại</string>
+    <string name="loans_has_entries">\"%1$s\" đã có khoản ghi — hãy lưu trữ thay vì xóa</string>
+
+    <!-- One person's screen -->
+    <string name="loans_add_entry">Thêm khoản</string>
+    <string name="loans_entries">Các khoản (%1$d)</string>
+    <string name="loans_entries_empty">Chưa có khoản nào. Chạm Thêm để nhập.</string>
+    <string name="loans_owes_you_title">Nợ bạn</string>
+    <string name="loans_you_owe_title">Bạn nợ</string>
+    <string name="loans_before_tracking">Trước khi theo dõi</string>
+    <string name="loans_you_lent">Bạn đã cho vay</string>
+    <string name="loans_they_paid_back">Họ đã trả</string>
+    <string name="loans_owes_you_now">Hiện nợ bạn</string>
+    <string name="loans_you_borrowed">Bạn đã vay</string>
+    <string name="loans_you_paid_back">Bạn đã trả</string>
+    <string name="loans_you_owe_now">Hiện bạn nợ</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Danh mục</string>
+    <string name="categories_add">Thêm danh mục</string>
+    <string name="categories_archived_hint">Đã lưu trữ — ẩn khi thêm</string>
+    <string name="categories_budget_per_month">Ngân sách %1$s / tháng</string>
+    <string name="categories_move_up">Chuyển %1$s lên</string>
+    <string name="categories_move_down">Chuyển %1$s xuống</string>
+    <string name="categories_new">Danh mục mới</string>
+    <string name="categories_edit">Sửa danh mục</string>
+    <string name="categories_name">Tên</string>
+    <string name="categories_budget_label">Ngân sách tháng (không bắt buộc)</string>
+    <string name="categories_no_budget">Không có ngân sách</string>
+    <string name="categories_color">Màu</string>
+    <string name="categories_color_n">Màu %1$d trên %2$d</string>
+    <string name="categories_delete_title">Xóa \"%1$s\"?</string>
+    <string name="categories_delete_text">Chỉ xóa được khi không có giao dịch nào dùng danh mục này. Không thể hoàn tác.</string>
+    <string name="categories_name_taken">\"%1$s\" đã tồn tại</string>
+    <string name="categories_in_use">\"%1$s\" đang được dùng trong giao dịch — hãy lưu trữ thay vì xóa</string>
+
+    <!-- Repeating transactions -->
+    <string name="recurring_title">Giao dịch định kỳ</string>
+    <string name="recurring_add">Thêm giao dịch định kỳ</string>
+    <string name="recurring_intro">Tự động thêm mỗi tháng vào ngày đã đặt (khi bạn mở ứng dụng vào ngày đó hoặc sau đó). Xóa một mục vẫn giữ lại các giao dịch mục đó đã thêm.</string>
+    <string name="recurring_empty">Chưa có gì. Hãy thêm lương, tiền nhà hoặc các gói đăng ký.</string>
+    <string name="recurring_every_month">Hằng tháng vào ngày %1$d</string>
+    <string name="recurring_next">Lần tới: %1$s</string>
+    <string name="recurring_paused">Đã tạm dừng</string>
+    <string name="recurring_active_desc">Đang bật: %1$s</string>
+    <string name="recurring_new">Giao dịch định kỳ mới</string>
+    <string name="recurring_edit">Sửa giao dịch định kỳ</string>
+    <string name="recurring_first_time">Lần đầu:</string>
+    <string name="recurring_then_every_month">Sau đó hằng tháng vào ngày %1$d</string>
+    <string name="recurring_then_every_month_last">Sau đó hằng tháng vào ngày %1$d (hoặc ngày cuối tháng)</string>
+    <string name="recurring_delete_title">Xóa giao dịch định kỳ này?</string>
+    <string name="recurring_delete_text">Các giao dịch đã thêm vẫn được giữ lại. Các lần sau sẽ không được thêm nữa.</string>
+    <plurals name="recurring_added_due">
+        <item quantity="other">Đã thêm %1$d giao dịch đã đến hạn</item>
+    </plurals>
+</resources>

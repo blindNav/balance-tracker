@@ -3,6 +3,13 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.7.0 — 2026-12-16
+
+- **Tiếng Việt**: Settings → Language offers the phone's language (default), English or Tiếng Việt.
+  Every screen, the daily reminder and the exports (Excel sheet names and headers, CSV) follow it.
+  Months and weekdays are written in the chosen language. On Android 13 and newer the language can
+  also be changed in the phone's Settings → Apps → Balance Tracker → Language.
+
 ## 0.6.0 — 2026-12-16
 
 - **Lent & debt**: keep track of money lent to and borrowed from people. Each person can have an

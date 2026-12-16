@@ -21,9 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.InitialBalanceForm
@@ -38,7 +40,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
     val s = settings ?: return
     var editBalance by remember { mutableStateOf(false) }
 
-    Scaffold(topBar = { BackTopBar("Settings", onBack) }) { padding ->
+    Scaffold(topBar = { BackTopBar(stringResource(R.string.common_settings), onBack) }) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -47,18 +49,23 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionCard("Initial balance") {
+            LanguageSection()
+
+            SectionCard(stringResource(R.string.settings_initial_balance)) {
                 Text(
-                    (s.initialBalance?.let(::formatVnd) ?: "Not set") +
-                        " · counting from ${formatEpochDay(s.initialBalanceEpochDay)}",
+                    stringResource(
+                        R.string.settings_balance_line,
+                        s.initialBalance?.let(::formatVnd) ?: stringResource(R.string.settings_balance_not_set),
+                        formatEpochDay(s.initialBalanceEpochDay),
+                    ),
                 )
                 if (editBalance) {
-                    InitialBalanceForm(s.initialBalance, s.initialBalanceEpochDay, "Save") { a, d ->
+                    InitialBalanceForm(s.initialBalance, s.initialBalanceEpochDay, stringResource(R.string.common_save)) { a, d ->
                         vm.setInitialBalance(a, d)
                         editBalance = false
                     }
                 } else {
-                    OutlinedButton(onClick = { editBalance = true }) { Text("Edit") }
+                    OutlinedButton(onClick = { editBalance = true }) { Text(stringResource(R.string.common_edit)) }
                 }
             }
 
@@ -70,14 +77,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
 
             UpdateSection()
 
-            SectionCard("Data") {
+            SectionCard(stringResource(R.string.settings_data)) {
                 listOf(
-                    "Categories and budgets →" to onOpenCategories,
-                    "Repeating transactions →" to onOpenRecurring,
-                    "Lent & debt (people) →" to onOpenLoans,
+                    R.string.settings_open_categories to onOpenCategories,
+                    R.string.settings_open_recurring to onOpenRecurring,
+                    R.string.settings_open_loans to onOpenLoans,
                 ).forEach { (label, action) ->
                     Text(
-                        label,
+                        stringResource(label),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -88,16 +95,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
                 }
             }
 
-            SectionCard("Privacy") {
+            SectionCard(stringResource(R.string.settings_privacy)) {
                 Text(
-                    "• Data is stored only in this app's private storage on the phone " +
-                        "(database balance.db + settings). Other apps cannot read it.\n" +
-                        "• Uninstalling the app deletes it — keep a backup file.\n" +
-                        "• Internet is used for one thing — asking GitHub if a newer version exists. " +
-                        "No data of yours is sent.\n" +
-                        "• Notifications only for your own daily reminder (off by default). " +
-                        "The app cannot read other apps' notifications or SMS.\n" +
-                        "• Backups go only to the file you choose.",
+                    stringResource(R.string.settings_privacy_text),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

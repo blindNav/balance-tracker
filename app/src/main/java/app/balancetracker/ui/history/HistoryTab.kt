@@ -26,8 +26,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.db.TxType
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.formatVnd
@@ -55,11 +58,13 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
             OutlinedTextField(
                 value = f.text,
                 onValueChange = { text -> vm.update { it.copy(text = text.take(60)) } },
-                placeholder = { Text("Search note, category, person or amount") },
+                placeholder = { Text(stringResource(R.string.history_search_hint)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (f.text.isNotEmpty()) {
-                        IconButton(onClick = { vm.update { it.copy(text = "") } }) { Icon(Icons.Filled.Clear, contentDescription = "Clear") }
+                        IconButton(onClick = { vm.update { it.copy(text = "") } }) {
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.history_clear))
+                        }
                     }
                 },
                 singleLine = true,
@@ -69,13 +74,17 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(Period.entries) { p ->
-                    FilterChip(selected = f.period == p, onClick = { vm.update { it.copy(period = p) } }, label = { Text(p.label) })
+                    FilterChip(selected = f.period == p, onClick = { vm.update { it.copy(period = p) } }, label = { Text(stringResource(p.label)) })
                 }
             }
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val types = listOf(null to "All", TxType.EXPENSE to "Spending", TxType.INCOME to "Income")
+                val types = listOf(
+                    null to R.string.history_type_all,
+                    TxType.EXPENSE to R.string.common_spending,
+                    TxType.INCOME to R.string.common_income,
+                )
                 items(types) { (t, label) ->
                     FilterChip(
                         selected = f.type == t && !f.loans,
@@ -86,7 +95,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                                 cur.copy(type = t, loans = false, categoryId = keepCat)
                             }
                         },
-                        label = { Text(label) },
+                        label = { Text(stringResource(label)) },
                     )
                 }
                 item {
@@ -94,7 +103,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                     FilterChip(
                         selected = f.loans,
                         onClick = { vm.update { it.copy(type = null, loans = true, categoryId = null) } },
-                        label = { Text("Lent / debt") },
+                        label = { Text(stringResource(R.string.common_lent_debt)) },
                     )
                 }
             }
@@ -102,7 +111,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         if (!f.loans) item {
             val shown = categories.filter { f.type == null || it.type == f.type }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { FilterChip(selected = f.categoryId == null, onClick = { vm.update { it.copy(categoryId = null) } }, label = { Text("Any category") }) }
+                item { FilterChip(selected = f.categoryId == null, onClick = { vm.update { it.copy(categoryId = null) } }, label = { Text(stringResource(R.string.history_any_category)) }) }
                 items(shown, key = { it.id }) { c ->
                     FilterChip(
                         selected = f.categoryId == c.id,
@@ -120,22 +129,22 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         item {
             Column {
                 Text(
-                    "${r.count} transaction${if (r.count == 1) "" else "s"}",
+                    pluralStringResource(R.plurals.history_transactions, r.count, r.count),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (r.spending > 0) Text("Spent ${formatVnd(r.spending)}", color = ExpenseColor)
-                    if (r.income > 0) Text("Received ${formatVnd(r.income)}", color = IncomeColor)
+                    if (r.spending > 0) Text(stringResource(R.string.history_spent, formatVnd(r.spending)), color = ExpenseColor)
+                    if (r.income > 0) Text(stringResource(R.string.history_received, formatVnd(r.income)), color = IncomeColor)
                 }
                 if (r.limited) {
                     Text(
-                        "The totals cover all ${r.count}. The list shows the newest ${r.items.size}; narrow the filters to see older ones.",
+                        stringResource(R.string.history_limited, r.count, r.items.size),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
         }
-        if (r.items.isEmpty()) item { Text("No matching transactions.") }
+        if (r.items.isEmpty()) item { Text(stringResource(R.string.history_empty)) }
         items(r.items, key = { it.id }) { t ->
             TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get))
             HorizontalDivider()

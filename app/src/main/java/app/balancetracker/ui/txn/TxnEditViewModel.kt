@@ -3,12 +3,14 @@ package app.balancetracker.ui.txn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
+import app.balancetracker.R
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.selectable
+import app.balancetracker.ui.UiText
 import app.balancetracker.ui.whileSubscribed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,8 +44,9 @@ class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : Vie
     /** What each person owes / is owed now, shown as a hint under the person picker. */
     val loans: StateFlow<LoanSummary?> = c.loans.stateIn(viewModelScope, whileSubscribed, null)
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    /** A snackbar message, turned into words on screen (UiText.asString). */
+    private val _message = MutableStateFlow<UiText?>(null)
+    val message: StateFlow<UiText?> = _message.asStateFlow()
     fun messageShown() { _message.value = null }
 
     /** Adds a person from the form; [onAdded] gets the new id to select. */
@@ -51,7 +54,7 @@ class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : Vie
         if (name.isBlank()) return@launch
         when (val r = c.peopleRepo.save(null, name, initialLent, initialDebt)) {
             is PeopleRepository.SaveResult.Saved -> onAdded(r.id)
-            is PeopleRepository.SaveResult.NameTaken -> _message.value = "\"${r.name}\" already exists"
+            is PeopleRepository.SaveResult.NameTaken -> _message.value = UiText.res(R.string.loans_name_taken, r.name)
         }
     }
 

@@ -63,11 +63,19 @@ class AppFlowTest {
             c.settingsStore.clearAll()
         }
         c.lastDeleted.value = null
+        resetLanguage()
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
     @After
-    fun close() { scenario?.close() }
+    fun close() {
+        scenario?.close()
+        resetLanguage()
+    }
+
+    /** The language choice outlives the app data (AppCompat / Android keep it): back to the phone's. */
+    private fun resetLanguage() =
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Languages.apply(AppLanguage.SYSTEM) }
 
     private fun field(label: String) = rule.onNode(hasSetTextAction() and hasText(label))
     /** Scrolls the node into view first (the test emulator's screen is small), then clicks it. */
@@ -134,6 +142,26 @@ class AppFlowTest {
         click("Chi")
         waitFor("Owes you now")
         rule.onNodeWithText("Lent to Chi").assertExists()
+    }
+
+    /** Settings → Language → Tiếng Việt: the open screens switch at once, and stay switched. */
+    @Test
+    fun switch_to_vietnamese() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        click("Tiếng Việt")
+        waitFor("Ngôn ngữ") // the Settings screen again, now in Vietnamese
+        waitFor("Theo ngôn ngữ điện thoại")
+        rule.onNodeWithContentDescription("Quay lại").performClick()
+        waitFor("Số dư")
+        waitFor("4.955.000 ₫") // amounts look the same in both languages
+
+        // Back to the phone's language here, with the screen open: the change reaches the app
+        // asynchronously, and the next test must not start in Vietnamese.
+        rule.onNodeWithContentDescription("Cài đặt").performClick()
+        click("Theo ngôn ngữ điện thoại")
+        waitFor("Language")
+        waitFor("Phone language")
     }
 
     @Test

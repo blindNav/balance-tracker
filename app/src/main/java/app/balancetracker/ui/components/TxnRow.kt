@@ -19,9 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.balancetracker.R
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
@@ -29,7 +31,6 @@ import app.balancetracker.data.db.Txn
 import app.balancetracker.ui.formatDateTime
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.loans.LoanColor
-import app.balancetracker.ui.loans.UNKNOWN_PERSON
 import app.balancetracker.ui.loans.entryTitle
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
@@ -76,8 +77,8 @@ fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit, person: Person? =
             Column {
                 Text(formatDateTime(txn.timestamp))
                 if (!txn.note.isNullOrBlank()) Text(txn.note, maxLines = 1)
-                if (txn.excluded) Text("Not counted (own transfer)", color = MaterialTheme.colorScheme.outline)
-                if (loan != null && !txn.excluded) Text("Balance only — not income or spending", color = MaterialTheme.colorScheme.outline)
+                if (txn.excluded) Text(stringResource(R.string.comp_not_counted_own_transfer), color = MaterialTheme.colorScheme.outline)
+                if (loan != null && !txn.excluded) Text(stringResource(R.string.comp_balance_only), color = MaterialTheme.colorScheme.outline)
             }
         },
         trailingContent = {
@@ -93,6 +94,12 @@ fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit, person: Person? =
             )
         },
     ) {
-        Text(if (loan != null) loan.entryTitle(person?.name ?: UNKNOWN_PERSON) else category?.name ?: "No category")
+        Text(
+            if (loan != null) {
+                loan.entryTitle(person?.name ?: stringResource(R.string.common_unknown_person))
+            } else {
+                category?.name ?: stringResource(R.string.common_no_category)
+            },
+        )
     }
 }

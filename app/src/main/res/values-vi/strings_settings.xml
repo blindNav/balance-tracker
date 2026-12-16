@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_initial_balance">Số dư ban đầu</string>
+    <string name="settings_balance_not_set">Chưa đặt</string>
+    <string name="settings_balance_line">%1$s · tính từ %2$s</string>
+
+    <string name="settings_data">Dữ liệu</string>
+    <string name="settings_open_categories">Danh mục và ngân sách →</string>
+    <string name="settings_open_recurring">Giao dịch định kỳ →</string>
+    <string name="settings_open_loans">Cho vay &amp; nợ (danh sách người) →</string>
+    <string name="settings_privacy">Quyền riêng tư</string>
+    <string name="settings_privacy_text">• Dữ liệu chỉ được lưu trong bộ nhớ riêng của ứng dụng trên điện thoại (cơ sở dữ liệu balance.db + cài đặt). Ứng dụng khác không thể đọc được.\n• Gỡ cài đặt ứng dụng sẽ xóa dữ liệu — hãy giữ một tệp sao lưu.\n• Internet chỉ dùng cho một việc — hỏi GitHub xem có phiên bản mới hơn không. Không dữ liệu nào của bạn được gửi đi.\n• Thông báo chỉ dùng cho lời nhắc hằng ngày của bạn (mặc định tắt). Ứng dụng không thể đọc thông báo hay SMS của ứng dụng khác.\n• Bản sao lưu chỉ được ghi vào tệp bạn chọn.</string>
+
+    <string name="settings_export_title">Xuất dữ liệu</string>
+    <string name="settings_export_info">Excel: cùng bố cục với Personal_Balance_Tracker.xlsx (trang Tổng hợp + mỗi tháng một trang, có công thức), kèm danh sách giao dịch. CSV: toàn bộ giao dịch.</string>
+    <string name="settings_export_previous_year">Năm trước</string>
+    <string name="settings_export_next_year">Năm sau</string>
+    <string name="settings_export_csv_button">Tất cả giao dịch (.csv)</string>
+    <plurals name="settings_export_saved_xlsx">
+        <item quantity="other">Đã lưu tệp Excel: %1$d giao dịch của năm %2$d.</item>
+    </plurals>
+    <plurals name="settings_export_saved_csv">
+        <item quantity="other">Đã lưu tệp CSV: %1$d giao dịch.</item>
+    </plurals>
+    <string name="settings_export_failed">Xuất dữ liệu không thành công: %1$s</string>
+
+    <string name="settings_reminder_title">Nhắc nhở hằng ngày</string>
+    <string name="settings_reminder_switch">Nhắc tôi ghi chi tiêu</string>
+    <string name="settings_reminder_switch_info">Mỗi ngày một thông báo vào giờ bên dưới.</string>
+    <string name="settings_reminder_blocked">Thông báo của ứng dụng này đang bị chặn. Hãy cho phép trong Cài đặt của điện thoại → Ứng dụng → Balance Tracker → Thông báo.</string>
+    <string name="settings_reminder_time">Giờ: %1$s</string>
+    <string name="settings_reminder_only_if_empty">Chỉ vào ngày chưa ghi khoản nào</string>
+
+    <string name="backupui_title">Sao lưu lên Google Drive</string>
+    <string name="backupui_title_onboarding">Bạn đã có tệp sao lưu?</string>
+    <string name="backupui_info">Lưu toàn bộ dữ liệu của bạn vào một tệp. Chạm \"Chọn tệp sao lưu\", mở menu (☰) trong trình chọn tệp, chọn Drive và một thư mục, rồi nhấn Lưu. Sau đó, \"Sao lưu ngay\" sẽ cập nhật chính tệp này.</string>
+    <string name="backupui_file_not_chosen">Tệp sao lưu: chưa chọn</string>
+    <string name="backupui_file_chosen">Tệp sao lưu: đã chọn</string>
+    <string name="backupui_file_name">Tệp sao lưu: %1$s</string>
+    <string name="backupui_last_backup">Sao lưu gần nhất: %1$s</string>
+    <string name="backupui_last_backup_never">Sao lưu gần nhất: chưa có</string>
+    <string name="backupui_back_up_now">Sao lưu ngay</string>
+    <string name="backupui_choose_file">Chọn tệp sao lưu</string>
+    <string name="backupui_change_file">Đổi tệp</string>
+    <string name="backupui_auto">Tự động sao lưu</string>
+    <string name="backupui_auto_info">Cập nhật tệp vài giây sau mỗi thay đổi, khi ứng dụng đang mở.</string>
+    <string name="backupui_auto_failed">Tự động sao lưu không thành công: %1$s</string>
+    <string name="backupui_restore_info">Khôi phục dữ liệu của bạn từ tệp sao lưu (ví dụ: từ Google Drive).</string>
+    <string name="backupui_restore_from_file">Khôi phục từ tệp</string>
+    <string name="backupui_replace_title">Thay thế toàn bộ dữ liệu?</string>
+    <string name="backupui_replace_text">Bản sao lưu lúc %1$s (phiên bản %2$s): %3$s, %4$s.\n\nToàn bộ dữ liệu hiện có trong ứng dụng sẽ bị thay thế. Không thể hoàn tác thao tác này.</string>
+    <plurals name="backupui_count_transactions">
+        <item quantity="other">%1$d giao dịch</item>
+    </plurals>
+    <plurals name="backupui_count_categories">
+        <item quantity="other">%1$d danh mục</item>
+    </plurals>
+    <string name="backupui_replace">Thay thế</string>
+    <plurals name="backupui_backed_up">
+        <item quantity="other">Đã sao lưu %1$d giao dịch.</item>
+    </plurals>
+    <string name="backupui_backup_failed">Sao lưu không thành công (%1$s). Hãy chọn lại tệp sao lưu.</string>
+    <string name="backupui_cannot_restore">Không thể khôi phục: %1$s</string>
+    <plurals name="backupui_restored">
+        <item quantity="other">Đã khôi phục %1$d giao dịch.</item>
+    </plurals>
+    <string name="backupui_restore_failed">Khôi phục không thành công: %1$s</string>
+
+    <string name="update_title">Cập nhật ứng dụng</string>
+    <string name="update_installed_version">Phiên bản đã cài: %1$s</string>
+    <string name="update_check_now">Kiểm tra cập nhật</string>
+    <string name="update_up_to_date">✅ Bạn đang dùng bản mới nhất (%1$s).</string>
+    <string name="update_no_releases">Chưa có bản phát hành nào.</string>
+    <string name="update_check_failed">Không thể kiểm tra: %1$s</string>
+    <string name="update_auto_check">Tự động kiểm tra</string>
+    <string name="update_auto_check_info">Mỗi ngày một lần khi mở ứng dụng. Chỉ gửi một yêu cầu đến GitHub, không kèm dữ liệu nào của bạn.</string>
+    <string name="update_all_releases">Tất cả bản phát hành</string>
+    <string name="update_no_browser">Không tìm thấy trình duyệt</string>
+    <string name="update_new_version">Đã có phiên bản mới %1$s.</string>
+    <string name="update_download_apk">Tải xuống APK</string>
+    <string name="update_hide_changes">Ẩn thay đổi</string>
+    <string name="update_whats_new">Có gì mới</string>
+    <string name="update_install_info">Mở tệp đã tải xuống để cài đè lên ứng dụng này. Dữ liệu của bạn vẫn được giữ — đừng gỡ cài đặt trước.</string>
+    <string name="update_banner_title">Có bản cập nhật</string>
+    <string name="update_banner_text">Phiên bản %1$s đã sẵn sàng (bạn đang dùng %2$s).</string>
+    <string name="update_download">Tải xuống</string>
+    <string name="update_later">Để sau</string>
+
+    <string name="onboarding_title">Thiết lập Balance Tracker</string>
+    <string name="onboarding_intro">Mọi dữ liệu chỉ nằm trên điện thoại này. Ứng dụng chỉ xin quyền thông báo khi bạn bật nhắc nhở hằng ngày.</string>
+    <string name="onboarding_balance_saved">✅ %1$s tính từ %2$s</string>
+    <string name="onboarding_finish">Hoàn tất</string>
+</resources>

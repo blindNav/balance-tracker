@@ -18,10 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
+import app.balancetracker.R
 import app.balancetracker.data.AppSettings
 import app.balancetracker.reminder.Reminder
 import app.balancetracker.ui.appViewModel
@@ -54,10 +56,10 @@ fun ReminderSection() {
     }
     val time = "%02d:%02d".format(s.reminderMinutes / 60, s.reminderMinutes % 60)
 
-    SectionCard("Daily reminder") {
+    SectionCard(stringResource(R.string.settings_reminder_title)) {
         SwitchRow(
-            title = "Remind me to enter spending",
-            subtitle = "One notification a day at the time below.",
+            title = stringResource(R.string.settings_reminder_switch),
+            subtitle = stringResource(R.string.settings_reminder_switch_info),
             checked = s.reminderEnabled,
             onCheckedChange = { on ->
                 // canNotify() is always true below Android 13, so this only asks on 13+
@@ -70,15 +72,15 @@ fun ReminderSection() {
         )
         if (denied) {
             Text(
-                "Notifications are blocked for this app. Allow them in the phone's Settings → Apps → Balance Tracker → Notifications.",
+                stringResource(R.string.settings_reminder_blocked),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         if (s.reminderEnabled) {
-            OutlinedButton(onClick = { pickTime = true }) { Text("Time: $time") }
+            OutlinedButton(onClick = { pickTime = true }) { Text(stringResource(R.string.settings_reminder_time, time)) }
             SwitchRow(
-                title = "Only on days with nothing entered",
+                title = stringResource(R.string.settings_reminder_only_if_empty),
                 checked = s.reminderOnlyIfEmpty,
                 onCheckedChange = { vm.set(true, s.reminderMinutes, it) },
             )

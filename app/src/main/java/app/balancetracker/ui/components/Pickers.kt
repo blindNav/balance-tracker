@@ -10,6 +10,8 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import app.balancetracker.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -28,9 +30,9 @@ fun DatePickerPopup(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDat
             TextButton(onClick = {
                 state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                 onDismiss()
-            }) { Text("OK") }
+            }) { Text(stringResource(R.string.comp_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     ) { DatePicker(state = state) }
 }
 
@@ -45,9 +47,9 @@ fun TimePickerPopup(hour: Int, minute: Int, onDismiss: () -> Unit, onPick: (hour
             TextButton(onClick = {
                 onPick(state.hour, state.minute)
                 onDismiss()
-            }) { Text("OK") }
+            }) { Text(stringResource(R.string.comp_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
         text = { TimePicker(state = state) },
     )
 }

@@ -1,5 +1,6 @@
 package app.balancetracker.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
@@ -26,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import app.balancetracker.R
 import app.balancetracker.appContainer
 import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.UndoDeleteEffect
@@ -36,11 +39,11 @@ import app.balancetracker.ui.stats.MonthTab
 import app.balancetracker.ui.stats.YearTab
 import java.time.LocalDate
 
-private enum class Tab(val label: String, val title: String, val icon: ImageVector) {
-    HOME("Home", "Balance Tracker", Icons.Filled.Home),
-    MONTH("Month", "Month", Icons.Filled.DateRange),
-    YEAR("Year", "Year summary", Icons.AutoMirrored.Filled.List),
-    HISTORY("History", "History", Icons.Filled.Search),
+private enum class Tab(@StringRes val label: Int, @StringRes val title: Int, val icon: ImageVector) {
+    HOME(R.string.main_tab_home, R.string.app_name, Icons.Filled.Home),
+    MONTH(R.string.main_tab_month, R.string.main_tab_month, Icons.Filled.DateRange),
+    YEAR(R.string.main_tab_year, R.string.main_title_year, Icons.AutoMirrored.Filled.List),
+    HISTORY(R.string.main_tab_history, R.string.main_tab_history, Icons.Filled.Search),
 }
 
 /** Home / Month / Year tabs with one shared top bar, bottom bar and Add button. */
@@ -68,9 +71,11 @@ fun MainScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text(tab.title) },
+                title = { Text(stringResource(tab.title)) },
                 actions = {
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.common_settings))
+                    }
                 },
             )
         },
@@ -81,13 +86,13 @@ fun MainScreen(
                         selected = tab == t,
                         onClick = { tab = t },
                         icon = { Icon(t.icon, contentDescription = null) },
-                        label = { Text(t.label) },
+                        label = { Text(stringResource(t.label)) },
                     )
                 }
             }
         },
         floatingActionButton = {
-            if (tab != Tab.YEAR) AddFab("Add transaction", onAdd)
+            if (tab != Tab.YEAR) AddFab(stringResource(R.string.common_add_transaction), onAdd)
         },
     ) { padding ->
         // Each tab keeps its scroll position and filters while another tab is shown.

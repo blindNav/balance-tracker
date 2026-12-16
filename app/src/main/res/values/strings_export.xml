@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words in the Excel / CSV exports (data/export/ExportLabels.kt). -->
+<resources>
+    <!-- DateTimeFormatter pattern for a month sheet name (text in single quotes is printed as is). -->
+    <string name="export_month_sheet">MMMM</string>
+    <string name="export_summary_sheet">Summary</string>
+    <string name="export_transactions_sheet">Transactions</string>
+    <string name="export_month_title">%1$s %2$d — daily spending</string>
+    <string name="export_monthly_income">Monthly income</string>
+    <string name="export_opening_balance">Opening balance</string>
+    <string name="export_total_income">Total income</string>
+    <string name="export_total_spending">Total spending</string>
+    <string name="export_income_less_spending">Income less spending</string>
+    <string name="export_remaining_balance">Remaining balance</string>
+    <string name="export_lent_debt_net">Lent / debt (net)</string>
+    <string name="export_day">Day</string>
+    <string name="export_extra_money">Extra money</string>
+    <string name="export_no_category">No category</string>
+    <string name="export_daily_spending">Daily spending</string>
+    <string name="export_running_balance">Running balance</string>
+    <string name="export_lent_debt">Lent / debt</string>
+    <string name="export_month_total">Month total</string>
+    <string name="export_summary_title">Personal balance tracker %1$d</string>
+    <string name="export_currency">Currency</string>
+    <string name="export_starting_balance">Starting balance</string>
+    <string name="export_month">Month</string>
+    <string name="export_income">Income</string>
+    <string name="export_spending">Spending</string>
+    <string name="export_closing_balance">Closing balance</string>
+    <string name="export_annual_total">Annual total</string>
+    <string name="export_spending_by_category">Spending by category</string>
+    <string name="export_date">Date</string>
+    <string name="export_time">Time</string>
+    <string name="export_type">Type</string>
+    <string name="export_category_or_person">Category / person</string>
+    <string name="export_amount">Amount</string>
+    <string name="export_note">Note</string>
+    <string name="export_counted">Counted</string>
+    <string name="export_person">Person</string>
+    <string name="export_category">Category</string>
+    <string name="export_unknown_person">Unknown person</string>
+    <string name="export_lent">Lent</string>
+    <string name="export_lent_repaid">Lent repaid</string>
+    <string name="export_borrowed">Borrowed</string>
+    <string name="export_debt_repaid">Debt repaid</string>
+    <string name="export_yes">yes</string>
+    <string name="export_no">no</string>
+    <string name="export_balance_only">balance only</string>
+    <string name="export_no_own_transfer">no (own transfer)</string>
+    <string name="export_no_before_start">no (before start date)</string>
+</resources>

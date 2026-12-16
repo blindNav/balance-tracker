@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings screen (ui/settings) and the first-start screen (ui/onboarding). -->
+<resources>
+    <!-- Settings: initial balance -->
+    <string name="settings_initial_balance">Initial balance</string>
+    <string name="settings_balance_not_set">Not set</string>
+    <!-- %1$s = amount (or "Not set"), %2$s = date. -->
+    <string name="settings_balance_line">%1$s · counting from %2$s</string>
+
+    <!-- Settings: data and privacy -->
+    <string name="settings_data">Data</string>
+    <string name="settings_open_categories">Categories and budgets →</string>
+    <string name="settings_open_recurring">Repeating transactions →</string>
+    <string name="settings_open_loans">Lent &amp; debt (people) →</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_text">• Data is stored only in this app\'s private storage on the phone (database balance.db + settings). Other apps cannot read it.\n• Uninstalling the app deletes it — keep a backup file.\n• Internet is used for one thing — asking GitHub if a newer version exists. No data of yours is sent.\n• Notifications only for your own daily reminder (off by default). The app cannot read other apps\' notifications or SMS.\n• Backups go only to the file you choose.</string>
+
+    <!-- Settings: export -->
+    <string name="settings_export_title">Export</string>
+    <string name="settings_export_info">Excel: same layout as Personal_Balance_Tracker.xlsx (Summary + one sheet per month, with formulas) plus a list of transactions. CSV: every transaction.</string>
+    <string name="settings_export_previous_year">Previous year</string>
+    <string name="settings_export_next_year">Next year</string>
+    <string name="settings_export_xlsx_button" translatable="false">Excel (.xlsx)</string>
+    <string name="settings_export_csv_button">All transactions (.csv)</string>
+    <!-- %1$d = number of transactions, %2$d = year. -->
+    <plurals name="settings_export_saved_xlsx">
+        <item quantity="one">Saved Excel file: %1$d transaction of %2$d.</item>
+        <item quantity="other">Saved Excel file: %1$d transactions of %2$d.</item>
+    </plurals>
+    <plurals name="settings_export_saved_csv">
+        <item quantity="one">Saved CSV file: %1$d transaction.</item>
+        <item quantity="other">Saved CSV file: %1$d transactions.</item>
+    </plurals>
+    <!-- %1$s = technical detail from the system (not translated). -->
+    <string name="settings_export_failed">Export failed: %1$s</string>
+
+    <!-- Settings: daily reminder -->
+    <string name="settings_reminder_title">Daily reminder</string>
+    <string name="settings_reminder_switch">Remind me to enter spending</string>
+    <string name="settings_reminder_switch_info">One notification a day at the time below.</string>
+    <string name="settings_reminder_blocked">Notifications are blocked for this app. Allow them in the phone\'s Settings → Apps → Balance Tracker → Notifications.</string>
+    <!-- %1$s = time, e.g. 21:00. -->
+    <string name="settings_reminder_time">Time: %1$s</string>
+    <string name="settings_reminder_only_if_empty">Only on days with nothing entered</string>
+
+    <!-- Backup card (settings and first start) -->
+    <string name="backupui_title">Backup to Google Drive</string>
+    <string name="backupui_title_onboarding">Have a backup file?</string>
+    <string name="backupui_info">Saves all your data in one file. Tap \"Choose backup file\", open the menu (☰) in the picker, choose Drive and a folder, then Save. After that, \"Back up now\" updates the same file.</string>
+    <string name="backupui_file_not_chosen">Backup file: not chosen</string>
+    <string name="backupui_file_chosen">Backup file: chosen</string>
+    <!-- %1$s = file name. -->
+    <string name="backupui_file_name">Backup file: %1$s</string>
+    <!-- %1$s = date and time. -->
+    <string name="backupui_last_backup">Last backup: %1$s</string>
+    <string name="backupui_last_backup_never">Last backup: never</string>
+    <string name="backupui_back_up_now">Back up now</string>
+    <string name="backupui_choose_file">Choose backup file</string>
+    <string name="backupui_change_file">Change file</string>
+    <string name="backupui_auto">Back up automatically</string>
+    <string name="backupui_auto_info">Updates the file a few seconds after each change, while the app is open.</string>
+    <!-- %1$s = technical detail from the system (not translated). -->
+    <string name="backupui_auto_failed">Auto backup failed: %1$s</string>
+    <string name="backupui_restore_info">Restore your data from a backup file (for example, from Google Drive).</string>
+    <string name="backupui_restore_from_file">Restore from file</string>
+    <string name="backupui_replace_title">Replace all data?</string>
+    <!-- %1$s = date and time, %2$s = app version, %3$s = "N transactions", %4$s = "N categories". -->
+    <string name="backupui_replace_text">Backup from %1$s (app %2$s): %3$s, %4$s.\n\nEverything currently in the app will be replaced. This cannot be undone.</string>
+    <plurals name="backupui_count_transactions">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <plurals name="backupui_count_categories">
+        <item quantity="one">%1$d category</item>
+        <item quantity="other">%1$d categories</item>
+    </plurals>
+    <string name="backupui_replace">Replace</string>
+    <plurals name="backupui_backed_up">
+        <item quantity="one">Backed up %1$d transaction.</item>
+        <item quantity="other">Backed up %1$d transactions.</item>
+    </plurals>
+    <!-- %1$s = technical detail from the system (not translated). -->
+    <string name="backupui_backup_failed">Backup failed (%1$s). Choose the backup file again.</string>
+    <!-- %1$s = why (a backup_error_* text or a technical detail). -->
+    <string name="backupui_cannot_restore">Cannot restore: %1$s</string>
+    <plurals name="backupui_restored">
+        <item quantity="one">Restored %1$d transaction.</item>
+        <item quantity="other">Restored %1$d transactions.</item>
+    </plurals>
+    <!-- %1$s = why (a backup_error_* text or a technical detail). -->
+    <string name="backupui_restore_failed">Restore failed: %1$s</string>
+
+    <!-- App updates (settings card and the Home banner) -->
+    <string name="update_title">App updates</string>
+    <!-- %1$s = version number. -->
+    <string name="update_installed_version">Installed version: %1$s</string>
+    <string name="update_check_now">Check for updates</string>
+    <!-- %1$s = version number. -->
+    <string name="update_up_to_date">✅ Up to date (latest is %1$s).</string>
+    <string name="update_no_releases">No releases published yet.</string>
+    <!-- %1$s = technical detail (not translated). -->
+    <string name="update_check_failed">Could not check: %1$s</string>
+    <string name="update_auto_check">Check automatically</string>
+    <string name="update_auto_check_info">Once a day when the app opens. Sends one request to GitHub with no data of yours.</string>
+    <string name="update_all_releases">All releases</string>
+    <string name="update_no_browser">No browser found</string>
+    <!-- %1$s = version number. -->
+    <string name="update_new_version">New version %1$s is available.</string>
+    <string name="update_download_apk">Download APK</string>
+    <string name="update_hide_changes">Hide changes</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_install_info">Open the downloaded file to install it over this app. Your data is kept — do not uninstall first.</string>
+    <string name="update_banner_title">Update available</string>
+    <!-- %1$s = new version, %2$s = installed version. -->
+    <string name="update_banner_text">Version %1$s is ready (you have %2$s).</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+
+    <!-- First start -->
+    <string name="onboarding_title">Set up Balance Tracker</string>
+    <string name="onboarding_intro">Everything stays on this phone. Notifications are asked for only if you turn on the daily reminder.</string>
+    <!-- %1$s = amount, %2$s = date. -->
+    <string name="onboarding_balance_saved">✅ %1$s from %2$s</string>
+    <string name="onboarding_finish">Finish</string>
+</resources>

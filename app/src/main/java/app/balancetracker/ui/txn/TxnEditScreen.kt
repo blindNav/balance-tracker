@@ -1,5 +1,6 @@
 package app.balancetracker.ui.txn
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,15 +48,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.ColorDot
 import app.balancetracker.ui.components.ConfirmDeleteDialog
@@ -78,7 +82,11 @@ import java.time.format.DateTimeFormatter
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
 /** What the form enters: income / spending with a category, or a lent / debt entry with a person. */
-private enum class EntryMode(val label: String) { EXPENSE("Spending"), INCOME("Income"), LOAN("Lent / debt") }
+private enum class EntryMode(@StringRes val label: Int) {
+    EXPENSE(R.string.common_spending),
+    INCOME(R.string.common_income),
+    LOAN(R.string.common_lent_debt),
+}
 
 /**
  * Add a transaction (id == null) or edit / delete an existing one. [presetPersonId] opens a new
@@ -103,9 +111,10 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
     val people by vm.people.collectAsStateWithLifecycle()
     val loans by vm.loans.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
-        message?.let {
+        messageText?.let {
             snackbar.showSnackbar(it)
             vm.messageShown()
         }
@@ -170,9 +179,11 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            BackTopBar(if (original == null) "Add transaction" else "Edit transaction", onBack) {
+            BackTopBar(stringResource(if (original == null) R.string.common_add_transaction else R.string.txn_edit_title), onBack) {
                 if (original != null) {
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete))
+                    }
                 }
             }
         },
@@ -191,15 +202,15 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                         selected = mode == m,
                         onClick = { mode = m },
                         shape = SegmentedButtonDefaults.itemShape(index = i, count = EntryMode.entries.size),
-                    ) { Text(m.label, maxLines = 1) }
+                    ) { Text(stringResource(m.label), maxLines = 1) }
                 }
             }
 
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { v -> amountText = v.filter(Char::isDigit).take(15) },
-                label = { Text("Amount (VND)") },
-                supportingText = { Text(amount?.let(::formatVnd) ?: "Enter the amount") },
+                label = { Text(stringResource(R.string.txn_amount_label)) },
+                supportingText = { Text(amount?.let(::formatVnd) ?: stringResource(R.string.txn_amount_hint)) },
                 // VND amounts nearly always end in thousands: one tap adds "000"
                 trailingIcon = {
                     TextButton(
@@ -223,13 +234,13 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                     status = person?.let { p -> loans?.of(p.id)?.statusText() },
                 )
             } else {
-                Text("Category", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.txn_category), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     typeCategories.forEach { c ->
                         FilterChip(
                             selected = c.id == categoryId,
                             onClick = { categoryId = c.id },
-                            label = { Text(if (c.archived) "${c.name} (archived)" else c.name) },
+                            label = { Text(if (c.archived) stringResource(R.string.common_archived_name, c.name) else c.name) },
                             leadingIcon = { ColorDot(c.color, size = 10.dp) },
                         )
                     }
@@ -244,7 +255,7 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.take(200) },
-                label = { Text("Note (optional)") },
+                label = { Text(stringResource(R.string.txn_note_label)) },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -260,16 +271,16 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                     Checkbox(checked = excluded, onCheckedChange = null)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Transfer between my own accounts")
-                        Text("Not counted in balance or totals", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.txn_transfer))
+                        Text(stringResource(R.string.txn_transfer_hint), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
 
-            Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+            Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_save)) }
             if (amount != null && !canSave) {
                 Text(
-                    if (isLoan) "Pick a person" else "Pick a category",
+                    stringResource(if (isLoan) R.string.txn_pick_person else R.string.txn_pick_category),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -296,8 +307,8 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
 
     if (confirmDelete) {
         ConfirmDeleteDialog(
-            title = "Delete this transaction?",
-            text = "You can undo this right after deleting.",
+            title = stringResource(R.string.txn_delete_title),
+            text = stringResource(R.string.txn_delete_text),
             onDismiss = { confirmDelete = false },
             onConfirm = { vm.delete(onBack) },
         )
@@ -317,24 +328,24 @@ private fun LoanFields(
     /** What [person] owes / is owed now; null = no person picked. */
     status: String?,
 ) {
-    Text("What happened", style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.txn_what_happened), style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LoanKind.entries.forEach { k ->
             FilterChip(selected = k == kind, onClick = { onKind(k) }, label = { Text(k.choiceLabel) })
         }
     }
-    Text("Person", style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.txn_person), style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         people.forEach { p ->
             FilterChip(
                 selected = p.id == person?.id,
                 onClick = { onPerson(p.id) },
-                label = { Text(if (p.archived) "${p.name} (archived)" else p.name) },
+                label = { Text(if (p.archived) stringResource(R.string.common_archived_name, p.name) else p.name) },
             )
         }
         AssistChip(
             onClick = onAddPerson,
-            label = { Text("New person") },
+            label = { Text(stringResource(R.string.loans_person_new)) },
             leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
         )
     }

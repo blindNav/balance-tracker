@@ -27,8 +27,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.BackTopBar
@@ -38,6 +40,7 @@ import app.balancetracker.ui.components.UndoDeleteEffect
 import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.components.MoneyLine
 import app.balancetracker.ui.components.TxnRow
+import app.balancetracker.ui.rememberDateFormatter
 import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.components.CategoryBreakdown
 import app.balancetracker.ui.components.PeriodPicker
@@ -45,10 +48,6 @@ import app.balancetracker.ui.loans.LoanColor
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val dayTitleFmt = DateTimeFormatter.ofPattern("EEE dd/MM/yyyy", Locale.ENGLISH)
 
 /** Everything about one day: balance before / after, spending by category, each transaction. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,17 +65,18 @@ fun DayScreen(
     val people by vm.people.collectAsStateWithLifecycle()
     var pickDate by rememberSaveable { mutableStateOf(false) }
     val today = rememberToday()
+    val dayTitleFmt = rememberDateFormatter(R.string.fmt_day_title)
     val snackbar = remember { SnackbarHostState() }
     UndoDeleteEffect(snackbar)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            BackTopBar("Day", onBack) {
-                if (date != today) TextButton(onClick = { vm.setDate(today) }) { Text("Today") }
+            BackTopBar(stringResource(R.string.day_title), onBack) {
+                if (date != today) TextButton(onClick = { vm.setDate(today) }) { Text(stringResource(R.string.common_today)) }
             }
         },
-        floatingActionButton = { AddFab("Add transaction", onClick = { onAdd(date) }) },
+        floatingActionButton = { AddFab(stringResource(R.string.common_add_transaction), onClick = { onAdd(date) }) },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -103,31 +103,31 @@ fun DayScreen(
             if (s == null) {
                 item(key = "before-start") {
                     Text(
-                        "Before your starting date" + (state.startEpochDay?.let { " (${formatEpochDay(it)})" } ?: "") +
-                            ": these transactions are not counted.",
+                        state.startEpochDay?.let { stringResource(R.string.day_before_start_with_date, formatEpochDay(it)) }
+                            ?: stringResource(R.string.day_before_start),
                         color = MaterialTheme.colorScheme.outline,
                     )
                 }
             } else {
                 item(key = "summary") {
-                    SectionCard("Summary") {
-                        MoneyLine("Balance at start of day", s.opening, MaterialTheme.colorScheme.onSurface)
-                        MoneyLine("Income", s.income, IncomeColor)
-                        MoneyLine("Spending", s.spending, ExpenseColor)
-                        if (s.loanNet != 0L) MoneyLine("Lent / debt", s.loanNet, LoanColor)
+                    SectionCard(stringResource(R.string.day_summary)) {
+                        MoneyLine(stringResource(R.string.day_balance_start), s.opening, MaterialTheme.colorScheme.onSurface)
+                        MoneyLine(stringResource(R.string.common_income), s.income, IncomeColor)
+                        MoneyLine(stringResource(R.string.common_spending), s.spending, ExpenseColor)
+                        if (s.loanNet != 0L) MoneyLine(stringResource(R.string.common_lent_debt), s.loanNet, LoanColor)
                         HorizontalDivider()
-                        MoneyLine("Balance at end of day", s.closing, MaterialTheme.colorScheme.primary)
+                        MoneyLine(stringResource(R.string.day_balance_end), s.closing, MaterialTheme.colorScheme.primary)
                     }
                 }
                 if (s.spendingByCategory.isNotEmpty()) {
-                    item(key = "spending") { CategoryBreakdown("Spending by category", s.spendingByCategory, s.spending, categories, ExpenseColor) }
+                    item(key = "spending") { CategoryBreakdown(stringResource(R.string.stats_spending_by_category), s.spendingByCategory, s.spending, categories, ExpenseColor) }
                 }
                 if (s.incomeByCategory.isNotEmpty()) {
-                    item(key = "income") { CategoryBreakdown("Income by category", s.incomeByCategory, s.income, categories, IncomeColor) }
+                    item(key = "income") { CategoryBreakdown(stringResource(R.string.stats_income_by_category), s.incomeByCategory, s.income, categories, IncomeColor) }
                 }
             }
-            item(key = "txn-title") { Text("Transactions (${state.all.size})", style = MaterialTheme.typography.titleMedium) }
-            if (state.all.isEmpty()) item(key = "empty") { Text("Nothing on this day.") }
+            item(key = "txn-title") { Text(stringResource(R.string.day_transactions, state.all.size), style = MaterialTheme.typography.titleMedium) }
+            if (state.all.isEmpty()) item(key = "empty") { Text(stringResource(R.string.day_empty)) }
             items(state.all, key = { it.id }) { t ->
                 TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get))
                 HorizontalDivider()

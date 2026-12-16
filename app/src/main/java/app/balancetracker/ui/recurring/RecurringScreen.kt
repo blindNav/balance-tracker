@@ -47,9 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
@@ -58,6 +60,7 @@ import app.balancetracker.data.recurring.monthIndex
 import app.balancetracker.data.recurring.monthOf
 import app.balancetracker.data.recurring.occurrenceDate
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.ColorDot
@@ -80,6 +83,7 @@ fun RecurringScreen(onBack: () -> Unit) {
     val cats by vm.categoryMap.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
     val today = rememberToday()
     // Saved as an id so the dialog survives rotation: null = closed, NEW_ID = new entry.
@@ -94,13 +98,15 @@ fun RecurringScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(message) {
-        message?.let { snackbar.showSnackbar(it); vm.messageShown() }
+        messageText?.let { snackbar.showSnackbar(it); vm.messageShown() }
     }
 
     Scaffold(
-        topBar = { BackTopBar("Repeating transactions", onBack) },
+        topBar = { BackTopBar(stringResource(R.string.recurring_title), onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { AddFab("Add repeating transaction", onClick = { editingId = NEW_ID }) },
+        floatingActionButton = {
+            AddFab(stringResource(R.string.recurring_add), onClick = { editingId = NEW_ID }, text = stringResource(R.string.common_add))
+        },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -111,39 +117,41 @@ fun RecurringScreen(onBack: () -> Unit) {
         ) {
             item {
                 Text(
-                    "Added automatically every month on their day (when you open the app on or after it). " +
-                        "Deleting one keeps the transactions it already added.",
+                    stringResource(R.string.recurring_intro),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
-            if (items.isEmpty()) item { Text("Nothing yet. Add your salary, rent or subscriptions.") }
+            if (items.isEmpty()) item { Text(stringResource(R.string.recurring_empty)) }
             items(items, key = { it.id }) { r ->
                 val c = r.categoryId?.let(cats::get)
+                val categoryName = c?.name ?: stringResource(R.string.common_no_category)
                 val income = r.type == TxType.INCOME
                 ListItem(
                     modifier = Modifier.clickable { editingId = r.id },
                     leadingContent = { ColorDot(c?.color) },
                     supportingContent = {
                         Column {
-                            Text("Every month on day ${r.dayOfMonth}" + (r.note?.let { " · $it" } ?: ""))
+                            Text(stringResource(R.string.recurring_every_month, r.dayOfMonth) + (r.note?.let { " · $it" } ?: ""))
                             Text(
-                                RecurringPlanner.nextDate(r, today)?.let { "Next: ${formatDate(it)}" } ?: "Paused",
+                                RecurringPlanner.nextDate(r, today)?.let { stringResource(R.string.recurring_next, formatDate(it)) }
+                                    ?: stringResource(R.string.recurring_paused),
                                 color = if (r.active) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
                             )
                         }
                     },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
+                            val activeDescription = stringResource(R.string.recurring_active_desc, categoryName)
                             Text((if (income) "+" else "-") + formatVnd(r.amount), color = if (income) IncomeColor else ExpenseColor)
                             Switch(
                                 checked = r.active,
                                 onCheckedChange = { vm.setActive(r, it) },
-                                modifier = Modifier.semantics { contentDescription = "Active: ${c?.name ?: "No category"}" },
+                                modifier = Modifier.semantics { contentDescription = activeDescription },
                             )
                         }
                     },
-                ) { Text(c?.name ?: "No category") }
+                ) { Text(categoryName) }
                 HorizontalDivider()
             }
         }
@@ -191,15 +199,15 @@ private fun RecurringDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "New repeating transaction" else "Edit repeating transaction") },
+        title = { Text(stringResource(if (isNew) R.string.recurring_new else R.string.recurring_edit)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TxTypeSelector(type, onChange = { type = it })
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { v -> amountText = v.filter(Char::isDigit).take(15) },
-                    label = { Text("Amount (VND)") },
-                    supportingText = { Text(amount?.let(::formatVnd) ?: "Enter the amount") },
+                    label = { Text(stringResource(R.string.txn_amount_label)) },
+                    supportingText = { Text(amount?.let(::formatVnd) ?: stringResource(R.string.txn_amount_hint)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -212,21 +220,26 @@ private fun RecurringDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(200) },
-                    label = { Text("Note (optional)") },
+                    label = { Text(stringResource(R.string.txn_note_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("First time:")
+                    Text(stringResource(R.string.recurring_first_time))
                     OutlinedButton(onClick = { pickDate = true }) { Text(formatDate(firstDate)) }
                 }
                 Text(
-                    "Then every month on day ${firstDate.dayOfMonth}" +
-                        if (firstDate.dayOfMonth > 28) " (or the month's last day)" else "",
+                    stringResource(
+                        // days 29–31 are missing in some months
+                        if (firstDate.dayOfMonth > 28) R.string.recurring_then_every_month_last else R.string.recurring_then_every_month,
+                        firstDate.dayOfMonth,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (!isNew) {
-                    TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         },
@@ -250,17 +263,17 @@ private fun RecurringDialog(
                         },
                     ),
                 )
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.common_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 
     if (pickDate) DatePickerPopup(firstDate, onDismiss = { pickDate = false }) { firstDate = it }
 
     if (confirmDelete) {
         ConfirmDeleteDialog(
-            title = "Delete this repeating transaction?",
-            text = "Transactions it already added stay. Future ones will not be added.",
+            title = stringResource(R.string.recurring_delete_title),
+            text = stringResource(R.string.recurring_delete_text),
             onDismiss = { confirmDelete = false },
             onConfirm = onDelete,
         )

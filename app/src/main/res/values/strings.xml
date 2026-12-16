@@ -1,4 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Shared text. Each screen area has its own file (strings_<area>.xml); res/values-vi has the
+    same files in Vietnamese. StringResourcesTest checks both languages have the same names
+    and placeholders.
+-->
 <resources>
-    <string name="app_name">Balance Tracker</string>
+    <string name="app_name" translatable="false">Balance Tracker</string>
+
+    <string name="common_save">Save</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_add">Add</string>
+    <string name="common_back">Back</string>
+    <string name="common_archive">Archive</string>
+    <string name="common_unarchive">Unarchive</string>
+    <string name="common_undo">Undo</string>
+    <string name="common_today">Today</string>
+    <string name="common_spending">Spending</string>
+    <string name="common_income">Income</string>
+    <string name="common_balance">Balance</string>
+    <string name="common_no_category">No category</string>
+    <string name="common_lent_debt">Lent / debt</string>
+    <string name="common_unknown_person">Unknown person</string>
+    <!-- A category or person that is archived (hidden when adding). -->
+    <string name="common_archived_name">%1$s (archived)</string>
+    <string name="common_previous">Previous</string>
+    <string name="common_next">Next</string>
+    <string name="common_settings">Settings</string>
+    <string name="common_add_transaction">Add transaction</string>
+
+    <!-- java.time.format.DateTimeFormatter patterns; text in single quotes is printed as is. -->
+    <string name="fmt_month_year">MMMM yyyy</string>
+    <string name="fmt_day_short" translatable="false">EEE dd/MM</string>
+    <string name="fmt_day_title" translatable="false">EEE dd/MM/yyyy</string>
+
+    <string name="language_title">Language</string>
+    <string name="language_system">Phone language</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_vietnamese" translatable="false">Tiếng Việt</string>
+    <string name="language_note">On Android 13 and newer you can also change it in the phone\'s Settings → Apps → Balance Tracker → Language.</string>
+
+    <string name="reminder_channel_name">Daily reminder</string>
+    <string name="reminder_channel_description">Reminds you to enter today\'s spending</string>
+    <string name="reminder_text_some">Today so far: spent %1$s. Anything else?</string>
+    <string name="reminder_text_none">Nothing entered today yet. Tap to add your spending.</string>
+
+    <string name="backup_error_not_backup">Not a Balance Tracker backup file</string>
+    <string name="backup_error_newer">The backup is from a newer app version; update the app first</string>
+    <string name="backup_error_damaged">The backup file is damaged (%1$s)</string>
 </resources>

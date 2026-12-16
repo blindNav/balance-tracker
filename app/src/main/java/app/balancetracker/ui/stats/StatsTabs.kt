@@ -28,18 +28,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.stats.DayRow
 import app.balancetracker.data.stats.MonthSummary
+import app.balancetracker.ui.appLocale
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.CategoryBreakdown
 import app.balancetracker.ui.components.ColorDot
@@ -51,16 +56,14 @@ import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.loans.LoanColor
 import app.balancetracker.ui.components.MoneyLine
 import app.balancetracker.ui.components.tabContentPadding
+import app.balancetracker.ui.rememberDateFormatter
 import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
-private val dayFmt = DateTimeFormatter.ofPattern("EEE dd/MM", Locale.ENGLISH)
+import java.time.format.TextStyle
 
 /** Month sheet: header (Excel row 4), category totals (row 40), daily rows with running balance. */
 @Composable
@@ -70,6 +73,7 @@ fun MonthTab(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
     val state by vm.month.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val startDay by vm.startEpochDay.collectAsStateWithLifecycle()
+    val monthFmt = rememberDateFormatter(R.string.fmt_month_year)
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -94,25 +98,29 @@ fun MonthTab(padding: PaddingValues, onOpenDay: (LocalDate) -> Unit) {
 
 private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Category>, onOpenDay: (LocalDate) -> Unit) {
     item {
-        SectionCard("Summary") {
-            MoneyLine("Opening balance", s.opening, MaterialTheme.colorScheme.onSurface)
-            MoneyLine("Income", s.income, IncomeColor)
-            MoneyLine("Spending", s.spending, ExpenseColor)
-            MoneyLine("Income less spending", s.net, MaterialTheme.colorScheme.onSurface)
-            if (s.loanNet != 0L) MoneyLine("Lent / debt", s.loanNet, LoanColor)
+        SectionCard(stringResource(R.string.stats_summary)) {
+            MoneyLine(stringResource(R.string.stats_opening_balance), s.opening, MaterialTheme.colorScheme.onSurface)
+            MoneyLine(stringResource(R.string.common_income), s.income, IncomeColor)
+            MoneyLine(stringResource(R.string.common_spending), s.spending, ExpenseColor)
+            MoneyLine(stringResource(R.string.stats_income_less_spending), s.net, MaterialTheme.colorScheme.onSurface)
+            if (s.loanNet != 0L) MoneyLine(stringResource(R.string.common_lent_debt), s.loanNet, LoanColor)
             HorizontalDivider()
-            MoneyLine("Remaining balance", s.closing, MaterialTheme.colorScheme.primary)
+            MoneyLine(stringResource(R.string.stats_remaining_balance), s.closing, MaterialTheme.colorScheme.primary)
         }
     }
     item { MonthCalendar(s, onOpenDay) }
     item {
-        CategoryBreakdown("Spending by category", s.spendingByCategory, s.spending, categories, ExpenseColor, showBudgets = true)
+        CategoryBreakdown(
+            stringResource(R.string.stats_spending_by_category),
+            s.spendingByCategory, s.spending, categories, ExpenseColor,
+            showBudgets = true,
+        )
     }
     if (s.incomeByCategory.isNotEmpty()) {
-        item { CategoryBreakdown("Income by category", s.incomeByCategory, s.income, categories, IncomeColor) }
+        item { CategoryBreakdown(stringResource(R.string.stats_income_by_category), s.incomeByCategory, s.income, categories, IncomeColor) }
     }
-    item { Text("Daily", style = MaterialTheme.typography.titleMedium) }
-    if (s.days.isEmpty()) item { Text("No transactions this month.") }
+    item { Text(stringResource(R.string.stats_daily), style = MaterialTheme.typography.titleMedium) }
+    if (s.days.isEmpty()) item { Text(stringResource(R.string.stats_month_empty)) }
     items(s.days, key = { it.date.toEpochDay() }) { day -> DayItem(day, onOpenDay) }
 }
 
@@ -124,9 +132,12 @@ private fun MonthCalendar(s: MonthSummary, onOpenDay: (LocalDate) -> Unit) {
     val blanks = first.dayOfWeek.value - 1 // Monday first
     val cells = List(blanks) { null } + (1..s.month.lengthOfMonth()).map { s.month.atDay(it) }
     val today = rememberToday()
-    SectionCard("Calendar") {
+    val locale = appLocale()
+    // Short weekday names in the app language, Monday first ("Mon", "Tue", …)
+    val weekdays = remember(locale) { DayOfWeek.entries.map { it.getDisplayName(TextStyle.SHORT, locale) } }
+    SectionCard(stringResource(R.string.stats_calendar)) {
         Row(Modifier.fillMaxWidth()) {
-            listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEach {
+            weekdays.forEach {
                 Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
             }
         }
@@ -168,6 +179,7 @@ private fun CalendarCell(date: LocalDate, day: DayRow?, isToday: Boolean, onOpen
 
 @Composable
 private fun DayItem(day: DayRow, onOpenDay: (LocalDate) -> Unit) {
+    val dayFmt = rememberDateFormatter(R.string.fmt_day_short)
     Column {
         ListItem(
             modifier = Modifier.clickable { onOpenDay(day.date) },
@@ -181,10 +193,13 @@ private fun DayItem(day: DayRow, onOpenDay: (LocalDate) -> Unit) {
             trailingContent = {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(formatVnd(day.balance), fontWeight = FontWeight.SemiBold)
-                    Text("balance", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.stats_day_balance), style = MaterialTheme.typography.labelSmall)
                 }
             },
-        ) { Text(dayFmt.format(day.date) + "  ·  ${day.transactions.size} item" + if (day.transactions.size > 1) "s" else "") }
+        ) {
+            val n = day.transactions.size
+            Text(dayFmt.format(day.date) + "  ·  " + pluralStringResource(R.plurals.stats_day_items, n, n))
+        }
         HorizontalDivider()
     }
 }
@@ -197,6 +212,7 @@ fun YearTab(padding: PaddingValues, onOpenMonth: (YearMonth) -> Unit) {
     val state by vm.year.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val startDay by vm.startEpochDay.collectAsStateWithLifecycle()
+    val monthFmt = rememberDateFormatter(R.string.fmt_month_year)
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -210,17 +226,17 @@ fun YearTab(padding: PaddingValues, onOpenMonth: (YearMonth) -> Unit) {
             y == null || y.opening == null -> item { BeforeStart(startDay) }
             else -> {
                 item {
-                    SectionCard("Year $year") {
-                        MoneyLine("Opening balance", y.opening!!, MaterialTheme.colorScheme.onSurface)
-                        MoneyLine("Total income", y.income, IncomeColor)
-                        MoneyLine("Total spending", y.spending, ExpenseColor)
-                        MoneyLine("Income less spending", y.net, MaterialTheme.colorScheme.onSurface)
-                        if (y.loanNet != 0L) MoneyLine("Lent / debt", y.loanNet, LoanColor)
+                    SectionCard(stringResource(R.string.stats_year_title, year)) {
+                        MoneyLine(stringResource(R.string.stats_opening_balance), y.opening!!, MaterialTheme.colorScheme.onSurface)
+                        MoneyLine(stringResource(R.string.stats_total_income), y.income, IncomeColor)
+                        MoneyLine(stringResource(R.string.stats_total_spending), y.spending, ExpenseColor)
+                        MoneyLine(stringResource(R.string.stats_income_less_spending), y.net, MaterialTheme.colorScheme.onSurface)
+                        if (y.loanNet != 0L) MoneyLine(stringResource(R.string.common_lent_debt), y.loanNet, LoanColor)
                         HorizontalDivider()
-                        MoneyLine("Closing balance", y.closing!!, MaterialTheme.colorScheme.primary)
+                        MoneyLine(stringResource(R.string.stats_closing_balance), y.closing!!, MaterialTheme.colorScheme.primary)
                     }
                 }
-                item { Text("Months", style = MaterialTheme.typography.titleMedium) }
+                item { Text(stringResource(R.string.stats_months), style = MaterialTheme.typography.titleMedium) }
                 items(y.months.filterNotNull(), key = { it.month.monthValue }) { m ->
                     ListItem(
                         modifier = Modifier.clickable { onOpenMonth(m.month) },
@@ -233,15 +249,15 @@ fun YearTab(padding: PaddingValues, onOpenMonth: (YearMonth) -> Unit) {
                         trailingContent = {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(formatVnd(m.closing), fontWeight = FontWeight.SemiBold)
-                                Text("closing", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.stats_month_closing), style = MaterialTheme.typography.labelSmall)
                             }
                         },
                     ) { Text(monthFmt.format(m.month)) }
                     HorizontalDivider()
                 }
-                item { CategoryBreakdown("Spending by category", y.spendingByCategory, y.spending, categories, ExpenseColor) }
+                item { CategoryBreakdown(stringResource(R.string.stats_spending_by_category), y.spendingByCategory, y.spending, categories, ExpenseColor) }
                 if (y.incomeByCategory.isNotEmpty()) {
-                    item { CategoryBreakdown("Income by category", y.incomeByCategory, y.income, categories, IncomeColor) }
+                    item { CategoryBreakdown(stringResource(R.string.stats_income_by_category), y.incomeByCategory, y.income, categories, IncomeColor) }
                 }
             }
         }
@@ -256,8 +272,8 @@ private fun Loading() {
 @Composable
 private fun BeforeStart(startEpochDay: Long?) {
     Text(
-        "Before your starting date" + (startEpochDay?.let { " (${formatEpochDay(it)})" } ?: "") +
-            ". Nothing is counted for this period.",
+        startEpochDay?.let { stringResource(R.string.stats_before_start_with_date, formatEpochDay(it)) }
+            ?: stringResource(R.string.stats_before_start),
         style = MaterialTheme.typography.bodyMedium,
     )
 }

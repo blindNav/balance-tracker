@@ -27,10 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.MoneyLine
@@ -42,20 +45,24 @@ fun LoansScreen(onBack: () -> Unit, onOpenPerson: (Long) -> Unit) {
     val vm = appViewModel { LoansViewModel(it) }
     val summary by vm.summary.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
     var adding by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(message) {
-        message?.let {
+        messageText?.let {
             snackbar.showSnackbar(it)
             vm.messageShown()
         }
     }
 
     Scaffold(
-        topBar = { BackTopBar("Lent & debt", onBack) },
+        topBar = { BackTopBar(stringResource(R.string.loans_title), onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { AddFab("Add person", onClick = { adding = true }, text = "Add person") },
+        floatingActionButton = {
+            val addPerson = stringResource(R.string.loans_add_person)
+            AddFab(addPerson, onClick = { adding = true }, text = addPerson)
+        },
     ) { padding ->
         val s = summary
         if (s == null) {
@@ -72,9 +79,9 @@ fun LoansScreen(onBack: () -> Unit, onOpenPerson: (Long) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "totals") { LoanTotalsCard(s) }
-            item(key = "people-title") { Text("People", style = MaterialTheme.typography.titleMedium) }
+            item(key = "people-title") { Text(stringResource(R.string.loans_people), style = MaterialTheme.typography.titleMedium) }
             if (s.people.isEmpty()) {
-                item(key = "empty") { Text("No one yet. Tap Add person, or pick \"Lent / debt\" when adding a transaction.") }
+                item(key = "empty") { Text(stringResource(R.string.loans_empty)) }
             }
             items(s.people, key = { it.person?.id ?: -1L }) { b ->
                 val p = b.person
@@ -84,8 +91,8 @@ fun LoansScreen(onBack: () -> Unit, onOpenPerson: (Long) -> Unit) {
                 ) {
                     Text(
                         when {
-                            p == null -> UNKNOWN_PERSON
-                            p.archived -> "${p.name} (archived)"
+                            p == null -> stringResource(R.string.common_unknown_person)
+                            p.archived -> stringResource(R.string.common_archived_name, p.name)
                             else -> p.name
                         },
                         color = if (p == null || p.archived) MaterialTheme.colorScheme.outline else Color.Unspecified,
@@ -114,12 +121,12 @@ fun LoanTotalsCard(
     showNote: Boolean = true,
     footer: (@Composable () -> Unit)? = null,
 ) {
-    SectionCard("Lent & debt", modifier) {
-        MoneyLine("Lent — others owe you", s.totalLent, LoanColor)
-        MoneyLine("Debt — you owe", s.totalDebt, LoanColor)
+    SectionCard(stringResource(R.string.loans_title), modifier) {
+        MoneyLine(stringResource(R.string.loans_total_lent), s.totalLent, LoanColor)
+        MoneyLine(stringResource(R.string.loans_total_debt), s.totalDebt, LoanColor)
         if (showNote) {
             Text(
-                "Not part of income or spending. Lending and paying back change your balance; amounts from before tracking do not.",
+                stringResource(R.string.loans_totals_note),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth(),
             )

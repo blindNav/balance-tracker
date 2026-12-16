@@ -25,7 +25,10 @@ data class BackupData(
     val people: List<Person> = emptyList(),
 )
 
-class BackupFormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** [message] is a technical detail (English); screens show [reason] in the app language. */
+class BackupFormatException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {
+    enum class Reason { NOT_A_BACKUP, NEWER_VERSION, DAMAGED }
+}
 
 /**
  * JSON format. Readable by people and by future app versions.
@@ -125,9 +128,9 @@ object BackupCodec {
 
     fun decode(text: String): BackupData = try {
         val root = JSONObject(text)
-        if (root.optString("format") != FORMAT) throw BackupFormatException("Not a Balance Tracker backup file")
+        if (root.optString("format") != FORMAT) throw BackupFormatException(BackupFormatException.Reason.NOT_A_BACKUP, "Not a Balance Tracker backup file")
         val version = root.getInt("version")
-        if (version > VERSION) throw BackupFormatException("Backup is from a newer app version; update the app first")
+        if (version > VERSION) throw BackupFormatException(BackupFormatException.Reason.NEWER_VERSION, "Backup is from a newer app version $version")
 
         val s = root.getJSONObject("settings")
         val categories = root.getJSONArray("categories").objects().map { o ->
@@ -155,11 +158,11 @@ object BackupCodec {
         val transactions = root.getJSONArray("transactions").objects().map { o ->
             val id = o.optLong("id")
             val amount = o.getLong("amount")
-            if (amount <= 0) throw BackupFormatException("Bad amount $amount in transaction $id")
+            if (amount <= 0) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad amount $amount in transaction $id")
             val type = TxType.valueOf(o.getString("type"))
             val loan = o.optStringOrNull("loan")?.let(LoanKind::valueOf)
             // the type is what moves the balance: a lent / debt entry with the other one is damaged
-            if (loan != null && loan.type != type) throw BackupFormatException("Bad type $type for $loan in transaction $id")
+            if (loan != null && loan.type != type) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad type $type for $loan in transaction $id")
             Txn(
                 id = o.getLong("id"),
                 amount = amount,
@@ -177,12 +180,12 @@ object BackupCodec {
         val recurring = root.optJSONArray("recurring")?.objects()?.map { o ->
             val id = o.optLong("id")
             val day = o.getInt("dayOfMonth")
-            if (day !in 1..31) throw BackupFormatException("Bad day $day in repeating transaction $id")
+            if (day !in 1..31) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad day $day in repeating transaction $id")
             val amount = o.getLong("amount")
-            if (amount <= 0) throw BackupFormatException("Bad amount $amount in repeating transaction $id")
+            if (amount <= 0) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad amount $amount in repeating transaction $id")
             // A start month far in the past would add one transaction for every month since then.
             val startMonth = o.getInt("startMonth")
-            if (startMonth !in RECURRING_START_MONTHS) throw BackupFormatException("Bad start month $startMonth in repeating transaction $id")
+            if (startMonth !in RECURRING_START_MONTHS) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad start month $startMonth in repeating transaction $id")
             Recurring(
                 id = o.getLong("id"),
                 amount = amount,
@@ -207,9 +210,9 @@ object BackupCodec {
             people = people,
         )
     } catch (e: JSONException) {
-        throw BackupFormatException("Backup file is damaged: ${e.message}", e)
+        throw BackupFormatException(BackupFormatException.Reason.DAMAGED, e.message ?: "bad JSON", e)
     } catch (e: IllegalArgumentException) {
-        throw BackupFormatException("Backup file has an unknown value: ${e.message}", e)
+        throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "unknown value: ${e.message}", e)
     }
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }

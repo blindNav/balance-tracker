@@ -49,14 +49,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.TxType
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.AddFab
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.ColorDot
@@ -71,6 +74,7 @@ fun CategoriesScreen(onBack: () -> Unit) {
     val vm = appViewModel { CategoriesViewModel(it) }
     val categories by vm.categories.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
     // Saved as an id so the dialog survives rotation: null = closed, NEW_ID = new category.
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -81,16 +85,19 @@ fun CategoriesScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(message) {
-        message?.let {
+        messageText?.let {
             snackbar.showSnackbar(it)
             vm.messageShown()
         }
     }
 
     Scaffold(
-        topBar = { BackTopBar("Categories", onBack) },
+        topBar = { BackTopBar(stringResource(R.string.categories_title), onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { AddFab("Add category", onClick = { editingId = NEW_ID }, text = "Add category") },
+        floatingActionButton = {
+            val addCategory = stringResource(R.string.categories_add)
+            AddFab(addCategory, onClick = { editingId = NEW_ID }, text = addCategory)
+        },
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -101,7 +108,7 @@ fun CategoriesScreen(onBack: () -> Unit) {
                 val active = list.filterNot { it.archived }
                 item(key = "h$type") {
                     Text(
-                        if (type == TxType.INCOME) "Income" else "Spending",
+                        stringResource(if (type == TxType.INCOME) R.string.common_income else R.string.common_spending),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                     )
@@ -113,8 +120,8 @@ fun CategoriesScreen(onBack: () -> Unit) {
                         leadingContent = { ColorDot(c.color, size = 16.dp) },
                         supportingContent = {
                             when {
-                                c.archived -> Text("Archived — hidden when adding", color = MaterialTheme.colorScheme.outline)
-                                c.monthlyBudget != null -> Text("Budget ${formatVnd(c.monthlyBudget)} / month")
+                                c.archived -> Text(stringResource(R.string.categories_archived_hint), color = MaterialTheme.colorScheme.outline)
+                                c.monthlyBudget != null -> Text(stringResource(R.string.categories_budget_per_month, formatVnd(c.monthlyBudget)))
                                 else -> Unit
                             }
                         },
@@ -122,10 +129,10 @@ fun CategoriesScreen(onBack: () -> Unit) {
                             if (!c.archived) {
                                 Row {
                                     IconButton(enabled = pos > 0, onClick = { vm.move(c, -1) }) {
-                                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${c.name} up")
+                                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.categories_move_up, c.name))
                                     }
                                     IconButton(enabled = pos in 0 until active.lastIndex, onClick = { vm.move(c, +1) }) {
-                                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${c.name} down")
+                                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.categories_move_down, c.name))
                                     }
                                 }
                             }
@@ -176,14 +183,14 @@ private fun CategoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (original == null) "New category" else "Edit category") },
+        title = { Text(stringResource(if (original == null) R.string.categories_new else R.string.categories_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (original == null) TxTypeSelector(type, onChange = { type = it })
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.categories_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -191,22 +198,23 @@ private fun CategoryDialog(
                     OutlinedTextField(
                         value = budgetText,
                         onValueChange = { v -> budgetText = v.filter(Char::isDigit).take(13) },
-                        label = { Text("Monthly budget (optional)") },
-                        supportingText = { Text(parseAmount(budgetText)?.let(::formatVnd) ?: "No budget") },
+                        label = { Text(stringResource(R.string.categories_budget_label)) },
+                        supportingText = { Text(parseAmount(budgetText)?.let(::formatVnd) ?: stringResource(R.string.categories_no_budget)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Text("Color", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.categories_color), style = MaterialTheme.typography.labelLarge)
                 // 48 dp touch targets (a 32 dp swatch inside), announced as "Color 3 of 12, selected".
                 FlowRow(Modifier.selectableGroup()) {
                     SeedCategories.palette.forEachIndexed { i, p ->
+                        val description = stringResource(R.string.categories_color_n, i + 1, SeedCategories.palette.size)
                         Box(
                             Modifier
                                 .size(48.dp)
                                 .selectable(selected = p == color, role = Role.RadioButton, onClick = { color = p })
-                                .semantics { contentDescription = "Color ${i + 1} of ${SeedCategories.palette.size}" },
+                                .semantics { contentDescription = description },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -220,24 +228,28 @@ private fun CategoryDialog(
                 }
                 if (original != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onArchive) { Text(if (original.archived) "Unarchive" else "Archive") }
+                        TextButton(onClick = onArchive) {
+                            Text(stringResource(if (original.archived) R.string.common_unarchive else R.string.common_archive))
+                        }
                         TextButton(onClick = { confirmDelete = true }) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onSave(type, name, color, parseAmount(budgetText)) }) { Text("Save") }
+            TextButton(enabled = name.isNotBlank(), onClick = { onSave(type, name, color, parseAmount(budgetText)) }) {
+                Text(stringResource(R.string.common_save))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 
     if (confirmDelete) {
         ConfirmDeleteDialog(
-            title = "Delete \"${draft.name}\"?",
-            text = "Only possible when no transaction uses it. This cannot be undone.",
+            title = stringResource(R.string.categories_delete_title, draft.name),
+            text = stringResource(R.string.categories_delete_text),
             onDismiss = { confirmDelete = false },
             onConfirm = onDelete,
         )

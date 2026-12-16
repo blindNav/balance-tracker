@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BalanceTracker" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- AppCompat: MainActivity is an AppCompatActivity (per-app language below Android 13). -->
+    <style name="Theme.BalanceTracker" parent="Theme.AppCompat.Light.NoActionBar" />
 </resources>

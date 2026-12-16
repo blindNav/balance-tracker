@@ -18,10 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.balancetracker.R
 import app.balancetracker.data.db.Category
 import app.balancetracker.ui.formatVnd
 
@@ -37,7 +39,7 @@ fun CategoryBreakdown(
 ) {
     SectionCard(title) {
         if (totals.isEmpty()) {
-            Text("Nothing yet.")
+            Text(stringResource(R.string.comp_nothing_yet))
             return@SectionCard
         }
         totals.entries.sortedByDescending { it.value }.forEach { (id, total) ->
@@ -48,7 +50,7 @@ fun CategoryBreakdown(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     ColorDot(c?.color, size = 10.dp)
-                    Text(c?.name ?: "No category", Modifier.weight(1f).padding(start = 8.dp))
+                    Text(c?.name ?: stringResource(R.string.common_no_category), Modifier.weight(1f).padding(start = 8.dp))
                     Text("${(share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
                     Text(formatVnd(total), Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
                 }
@@ -62,9 +64,13 @@ fun CategoryBreakdown(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (budget != null) {
+                    val percent = ((used ?: 0f) * 100).toInt()
                     Text(
-                        "${((used ?: 0f) * 100).toInt()}% of budget ${formatVnd(budget)}" +
-                            if (total > budget) " — over by ${formatVnd(total - budget)}" else "",
+                        if (total > budget) {
+                            stringResource(R.string.comp_budget_used_over, percent, formatVnd(budget), formatVnd(total - budget))
+                        } else {
+                            stringResource(R.string.comp_budget_used, percent, formatVnd(budget))
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (total > budget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -77,7 +83,9 @@ fun CategoryBreakdown(
 @Composable
 fun PeriodPicker(label: String, onPrev: () -> Unit, onNext: () -> Unit, onLabelClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous") }
+        IconButton(onClick = onPrev) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.common_previous))
+        }
         Text(
             label,
             Modifier.weight(1f).then(if (onLabelClick != null) Modifier.clickable(role = Role.Button, onClick = onLabelClick) else Modifier),
@@ -85,6 +93,8 @@ fun PeriodPicker(label: String, onPrev: () -> Unit, onNext: () -> Unit, onLabelC
             textAlign = TextAlign.Center,
             color = if (onLabelClick != null) MaterialTheme.colorScheme.primary else Color.Unspecified,
         )
-        IconButton(onClick = onNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next") }
+        IconButton(onClick = onNext) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.common_next))
+        }
     }
 }

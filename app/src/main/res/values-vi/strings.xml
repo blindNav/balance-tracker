@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_save">Lưu</string>
+    <string name="common_cancel">Hủy</string>
+    <string name="common_delete">Xóa</string>
+    <string name="common_edit">Sửa</string>
+    <string name="common_add">Thêm</string>
+    <string name="common_back">Quay lại</string>
+    <string name="common_archive">Lưu trữ</string>
+    <string name="common_unarchive">Bỏ lưu trữ</string>
+    <string name="common_undo">Hoàn tác</string>
+    <string name="common_today">Hôm nay</string>
+    <string name="common_spending">Chi tiêu</string>
+    <string name="common_income">Thu nhập</string>
+    <string name="common_balance">Số dư</string>
+    <string name="common_no_category">Không có danh mục</string>
+    <string name="common_lent_debt">Cho vay / Nợ</string>
+    <string name="common_unknown_person">Người không rõ</string>
+    <string name="common_archived_name">%1$s (đã lưu trữ)</string>
+    <string name="common_previous">Trước</string>
+    <string name="common_next">Sau</string>
+    <string name="common_settings">Cài đặt</string>
+    <string name="common_add_transaction">Thêm giao dịch</string>
+
+    <string name="fmt_month_year">\'Tháng\' M/yyyy</string>
+
+    <string name="language_title">Ngôn ngữ</string>
+    <string name="language_system">Theo ngôn ngữ điện thoại</string>
+    <string name="language_note">Từ Android 13 trở lên, bạn cũng có thể đổi trong Cài đặt của điện thoại → Ứng dụng → Balance Tracker → Ngôn ngữ.</string>
+
+    <string name="reminder_channel_name">Nhắc nhở hằng ngày</string>
+    <string name="reminder_channel_description">Nhắc bạn ghi lại chi tiêu hôm nay</string>
+    <string name="reminder_text_some">Hôm nay bạn đã chi %1$s. Còn khoản nào nữa không?</string>
+    <string name="reminder_text_none">Hôm nay chưa ghi khoản nào. Chạm để thêm chi tiêu.</string>
+
+    <string name="backup_error_not_backup">Đây không phải tệp sao lưu của Balance Tracker</string>
+    <string name="backup_error_newer">Bản sao lưu được tạo từ phiên bản ứng dụng mới hơn; hãy cập nhật ứng dụng trước</string>
+    <string name="backup_error_damaged">Tệp sao lưu bị hỏng (%1$s)</string>
+</resources>

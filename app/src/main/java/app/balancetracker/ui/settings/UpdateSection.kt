@@ -26,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.SectionCard
 import app.balancetracker.ui.components.SwitchRow
@@ -40,7 +42,7 @@ fun openUrl(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No browser found", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, context.getString(R.string.update_no_browser), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -54,25 +56,26 @@ fun UpdateSection() {
     val auto by vm.autoCheck.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    SectionCard("App updates") {
-        Text("Installed version: ${vm.installedVersion}")
-        Button(enabled = !checking, onClick = vm::checkNow) { Text("Check for updates") }
+    SectionCard(stringResource(R.string.update_title)) {
+        Text(stringResource(R.string.update_installed_version, vm.installedVersion))
+        Button(enabled = !checking, onClick = vm::checkNow) { Text(stringResource(R.string.update_check_now)) }
         if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
         when (val r = result) {
             null -> Unit
             is UpdateResult.Available -> ReleaseDetails(r.release, context)
-            is UpdateResult.UpToDate -> Text("✅ Up to date (latest is ${r.latest}).")
-            UpdateResult.NoReleases -> Text("No releases published yet.")
-            is UpdateResult.Failed -> Text("Could not check: ${r.reason}", color = MaterialTheme.colorScheme.error)
+            is UpdateResult.UpToDate -> Text(stringResource(R.string.update_up_to_date, r.latest))
+            UpdateResult.NoReleases -> Text(stringResource(R.string.update_no_releases))
+            // r.reason is a technical detail in English (from UpdateChecker); shown as is inside the sentence.
+            is UpdateResult.Failed -> Text(stringResource(R.string.update_check_failed, r.reason), color = MaterialTheme.colorScheme.error)
         }
         SwitchRow(
-            title = "Check automatically",
-            subtitle = "Once a day when the app opens. Sends one request to GitHub with no data of yours.",
+            title = stringResource(R.string.update_auto_check),
+            subtitle = stringResource(R.string.update_auto_check_info),
             checked = auto,
             onCheckedChange = { vm.setAutoCheck(it) },
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { openUrl(context, UpdateChecker.RELEASES_PAGE) }) { Text("All releases") }
+            TextButton(onClick = { openUrl(context, UpdateChecker.RELEASES_PAGE) }) { Text(stringResource(R.string.update_all_releases)) }
         }
     }
 }
@@ -81,16 +84,18 @@ fun UpdateSection() {
 @Composable
 private fun ReleaseDetails(release: ReleaseInfo, context: Context) {
     var showNotes by rememberSaveable { mutableStateOf(false) }
-    Text("New version ${release.version} is available.", color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(R.string.update_new_version, release.version), color = MaterialTheme.colorScheme.primary)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { openUrl(context, release.apkUrl ?: release.pageUrl) }) { Text("Download APK") }
+        Button(onClick = { openUrl(context, release.apkUrl ?: release.pageUrl) }) { Text(stringResource(R.string.update_download_apk)) }
         if (release.notes.isNotBlank()) {
-            OutlinedButton(onClick = { showNotes = !showNotes }) { Text(if (showNotes) "Hide changes" else "What's new") }
+            OutlinedButton(onClick = { showNotes = !showNotes }) {
+                Text(stringResource(if (showNotes) R.string.update_hide_changes else R.string.update_whats_new))
+            }
         }
     }
     if (showNotes) Text(release.notes.take(2_000), style = MaterialTheme.typography.bodySmall)
     Text(
-        "Open the downloaded file to install it over this app. Your data is kept — do not uninstall first.",
+        stringResource(R.string.update_install_info),
         style = MaterialTheme.typography.bodySmall,
     )
 }
@@ -104,11 +109,11 @@ fun UpdateBanner() {
     val context = LocalContext.current
     val r = result as? UpdateResult.Available ?: return
     if (dismissed == r.release.version) return
-    SectionCard("Update available", container = MaterialTheme.colorScheme.secondaryContainer) {
-        Text("Version ${r.release.version} is ready (you have ${vm.installedVersion}).")
+    SectionCard(stringResource(R.string.update_banner_title), container = MaterialTheme.colorScheme.secondaryContainer) {
+        Text(stringResource(R.string.update_banner_text, r.release.version, vm.installedVersion))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { openUrl(context, r.release.apkUrl ?: r.release.pageUrl) }) { Text("Download") }
-            TextButton(onClick = { dismissed = r.release.version }) { Text("Later") }
+            Button(onClick = { openUrl(context, r.release.apkUrl ?: r.release.pageUrl) }) { Text(stringResource(R.string.update_download)) }
+            TextButton(onClick = { dismissed = r.release.version }) { Text(stringResource(R.string.update_later)) }
         }
     }
 }

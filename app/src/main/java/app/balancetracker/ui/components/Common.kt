@@ -45,12 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.R
 import app.balancetracker.appContainer
 import app.balancetracker.data.db.TxType
 import app.balancetracker.ui.formatEpochDay
@@ -65,7 +67,7 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
         title = { Text(title) },
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
             }
         },
         actions = { actions() },
@@ -81,9 +83,11 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
 fun UndoDeleteEffect(snackbar: SnackbarHostState) {
     val container = LocalContext.current.appContainer
     val deleted by container.lastDeleted.collectAsStateWithLifecycle()
+    val message = stringResource(R.string.comp_txn_deleted)
+    val undo = stringResource(R.string.common_undo)
     LaunchedEffect(deleted) {
         val txn = deleted ?: return@LaunchedEffect
-        val result = snackbar.showSnackbar("Transaction deleted", actionLabel = "Undo", duration = SnackbarDuration.Long)
+        val result = snackbar.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
         if (result == SnackbarResult.ActionPerformed) container.undoDelete(txn) else container.forgetDeleted(txn)
     }
 }
@@ -122,8 +126,8 @@ fun InitialBalanceForm(
     OutlinedTextField(
         value = text,
         onValueChange = { v -> text = v.filter(Char::isDigit).take(15) },
-        label = { Text("Current balance (VND)") },
-        supportingText = { Text(amount?.let(::formatVnd) ?: "Enter the balance shown in your bank app") },
+        label = { Text(stringResource(R.string.comp_current_balance)) },
+        supportingText = { Text(amount?.let(::formatVnd) ?: stringResource(R.string.comp_current_balance_hint)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
@@ -131,13 +135,13 @@ fun InitialBalanceForm(
     // The date button takes the remaining width so "Save" never wraps on narrow (360 dp) phones.
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.weight(1f)) {
-            Text("From ${formatEpochDay(epochDay)}", maxLines = 1)
+            Text(stringResource(R.string.comp_balance_from, formatEpochDay(epochDay)), maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
         Button(enabled = amount != null, onClick = { amount?.let { onSave(it, epochDay) } }) { Text(saveLabel) }
     }
     Text(
-        "Transactions before this date are not counted.",
+        stringResource(R.string.comp_balance_not_counted),
         style = MaterialTheme.typography.bodySmall,
     )
 
@@ -151,7 +155,7 @@ fun InitialBalanceForm(
  * [description] (e.g. "Add transaction").
  */
 @Composable
-fun AddFab(description: String, onClick: () -> Unit, text: String = "Add") {
+fun AddFab(description: String, onClick: () -> Unit, text: String = stringResource(R.string.common_add)) {
     ExtendedFloatingActionButton(
         modifier = Modifier.semantics { contentDescription = description },
         onClick = onClick,
@@ -164,12 +168,12 @@ fun AddFab(description: String, onClick: () -> Unit, text: String = "Add") {
 @Composable
 fun TxTypeSelector(type: TxType, onChange: (TxType) -> Unit, modifier: Modifier = Modifier) {
     SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
-        listOf(TxType.EXPENSE to "Spending", TxType.INCOME to "Income").forEachIndexed { i, (t, label) ->
+        listOf(TxType.EXPENSE to R.string.common_spending, TxType.INCOME to R.string.common_income).forEachIndexed { i, (t, label) ->
             SegmentedButton(
                 selected = type == t,
                 onClick = { onChange(t) },
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = 2),
-            ) { Text(label) }
+            ) { Text(stringResource(label)) }
         }
     }
 }
@@ -185,9 +189,9 @@ fun ConfirmDeleteDialog(title: String, text: String, onDismiss: () -> Unit, onCo
             TextButton(onClick = {
                 onDismiss()
                 onConfirm()
-            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

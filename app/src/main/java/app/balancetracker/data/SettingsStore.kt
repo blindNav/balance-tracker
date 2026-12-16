@@ -36,6 +36,11 @@ data class AppSettings(
     val reminderMinutes: Int = 21 * 60,
     /** Skip the reminder on days that already have a transaction. */
     val reminderOnlyIfEmpty: Boolean = true,
+    /**
+     * Copy of the in-app language ("" = phone language, "en", "vi") for text made outside a screen
+     * (reminder, exports) on Android 12 and older; see ui/Language.kt.
+     */
+    val language: String = "",
 )
 
 class SettingsStore(private val dataStore: DataStore<Preferences>) {
@@ -54,6 +59,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val reminderEnabled = booleanPreferencesKey("reminder_enabled")
         val reminderMinutes = intPreferencesKey("reminder_minutes")
         val reminderOnlyIfEmpty = booleanPreferencesKey("reminder_only_if_empty")
+        val language = stringPreferencesKey("language")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { p ->
@@ -71,6 +77,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             reminderEnabled = p[Keys.reminderEnabled] ?: false,
             reminderMinutes = p[Keys.reminderMinutes] ?: d.reminderMinutes,
             reminderOnlyIfEmpty = p[Keys.reminderOnlyIfEmpty] ?: true,
+            language = p[Keys.language] ?: "",
         )
     }.distinctUntilChanged()
 
@@ -99,6 +106,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         it[Keys.reminderMinutes] = minutes
         it[Keys.reminderOnlyIfEmpty] = onlyIfEmpty
     }
+
+    suspend fun setLanguage(tag: String) = dataStore.edit { it[Keys.language] = tag }
 
     /** Back to a fresh install (device tests). */
     suspend fun clearAll() = dataStore.edit { it.clear() }

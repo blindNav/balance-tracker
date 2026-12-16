@@ -1,5 +1,10 @@
 package app.balancetracker.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -37,4 +42,19 @@ fun formatCompact(value: Long): String {
         else -> a.toString()
     }
     return (if (value < 0) "-" else "") + body
+}
+
+/** Locale of the app language (follows the in-app choice; not Locale.getDefault()). */
+@Composable
+fun appLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ENGLISH
+
+/**
+ * A date formatter in the app language whose pattern is a string resource, since each language
+ * orders the words its own way (R.string.fmt_month_year, fmt_day_short, fmt_day_title).
+ */
+@Composable
+fun rememberDateFormatter(@StringRes pattern: Int): DateTimeFormatter {
+    val p = stringResource(pattern)
+    val locale = appLocale()
+    return remember(p, locale) { DateTimeFormatter.ofPattern(p, locale) }
 }

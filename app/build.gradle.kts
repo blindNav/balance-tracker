@@ -18,8 +18,8 @@ android {
         applicationId = "app.balancetracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.6.0"
+        versionCode = 9
+        versionName = "0.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -63,6 +63,18 @@ android {
         compose = true
     }
 
+    // The app's languages (res/values = English, res/values-vi); drops other languages from libraries.
+    androidResources {
+        localeFilters += listOf("en", "vi")
+    }
+
+    // The language is switched inside the app: an app bundle must carry every language.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     // Room schemas for MigrationTest (MigrationTestHelper reads them from the test APK's assets)
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 }
@@ -74,6 +86,7 @@ ksp {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.appcompat)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)

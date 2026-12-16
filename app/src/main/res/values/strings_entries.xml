@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Text of the entry screens: add / edit transaction (txn_), lent & debt (loans_),
+    categories (categories_) and repeating transactions (recurring_).
+    Shared words (Save, Cancel, Delete, Spending, "X (archived)", …) are in strings.xml.
+-->
+<resources>
+    <!-- Add / edit transaction -->
+    <string name="txn_edit_title">Edit transaction</string>
+    <string name="txn_amount_label">Amount (VND)</string>
+    <string name="txn_amount_hint">Enter the amount</string>
+    <string name="txn_category">Category</string>
+    <string name="txn_note_label">Note (optional)</string>
+    <string name="txn_transfer">Transfer between my own accounts</string>
+    <string name="txn_transfer_hint">Not counted in balance or totals</string>
+    <string name="txn_pick_person">Pick a person</string>
+    <string name="txn_pick_category">Pick a category</string>
+    <string name="txn_delete_title">Delete this transaction?</string>
+    <string name="txn_delete_text">You can undo this right after deleting.</string>
+    <!-- Title above the kinds of lent / debt entry (I lent, They paid me back, …). -->
+    <string name="txn_what_happened">What happened</string>
+    <string name="txn_person">Person</string>
+
+    <!-- Lent & debt: list of people and totals -->
+    <string name="loans_title">Lent &amp; debt</string>
+    <string name="loans_add_person">Add person</string>
+    <string name="loans_people">People</string>
+    <string name="loans_empty">No one yet. Tap Add person, or pick \"Lent / debt\" when adding a transaction.</string>
+    <string name="loans_total_lent">Lent — others owe you</string>
+    <string name="loans_total_debt">Debt — you owe</string>
+    <string name="loans_totals_note">Not part of income or spending. Lending and paying back change your balance; amounts from before tracking do not.</string>
+
+    <!-- Kinds of lent / debt entry, as choices in the entry form -->
+    <string name="loans_choice_lend">I lent</string>
+    <string name="loans_choice_lent_repaid">They paid me back</string>
+    <string name="loans_choice_borrow">I borrowed</string>
+    <string name="loans_choice_debt_repaid">I paid back</string>
+
+    <!-- Title of an entry in a list; %1$s = the person's name -->
+    <string name="loans_entry_lend">Lent to %1$s</string>
+    <string name="loans_entry_lent_repaid">%1$s paid back</string>
+    <string name="loans_entry_borrow">Borrowed from %1$s</string>
+    <string name="loans_entry_debt_repaid">Paid back %1$s</string>
+
+    <!-- What saving the entry does, shown under the form; %1$s = the person's name -->
+    <string name="loans_effect_lend">Lowers your balance and adds to what %1$s owes you. Not counted as income or spending.</string>
+    <string name="loans_effect_lent_repaid">Raises your balance and lowers what %1$s owes you. Not counted as income or spending.</string>
+    <string name="loans_effect_borrow">Raises your balance and adds to what you owe %1$s. Not counted as income or spending.</string>
+    <string name="loans_effect_debt_repaid">Lowers your balance and lowers what you owe %1$s. Not counted as income or spending.</string>
+
+    <!-- A person's status; %1$s = an amount such as "500.000 ₫" -->
+    <string name="loans_owes_you">Owes you %1$s</string>
+    <string name="loans_you_owe">You owe %1$s</string>
+    <string name="loans_settled">Settled</string>
+
+    <!-- Add / edit person dialog -->
+    <string name="loans_person_new">New person</string>
+    <string name="loans_person_edit">Edit person</string>
+    <string name="loans_name">Name</string>
+    <string name="loans_already_owes_you">Already owes you (optional)</string>
+    <string name="loans_you_already_owe">You already owe (optional)</string>
+    <string name="loans_initial_note">Amounts from before you started tracking. They do not change your balance.</string>
+    <string name="loans_delete_title">Delete \"%1$s\"?</string>
+    <string name="loans_delete_text">Only possible when no entry names them. This cannot be undone.</string>
+    <string name="loans_name_taken">\"%1$s\" already exists</string>
+    <string name="loans_has_entries">\"%1$s\" has entries — archive them instead</string>
+
+    <!-- One person's screen -->
+    <string name="loans_add_entry">Add entry</string>
+    <!-- %1$d = number of entries -->
+    <string name="loans_entries">Entries (%1$d)</string>
+    <string name="loans_entries_empty">No entries yet. Tap Add to enter one.</string>
+    <string name="loans_owes_you_title">Owes you</string>
+    <string name="loans_you_owe_title">You owe</string>
+    <string name="loans_before_tracking">Before tracking</string>
+    <string name="loans_you_lent">You lent</string>
+    <string name="loans_they_paid_back">They paid back</string>
+    <string name="loans_owes_you_now">Owes you now</string>
+    <string name="loans_you_borrowed">You borrowed</string>
+    <string name="loans_you_paid_back">You paid back</string>
+    <string name="loans_you_owe_now">You owe now</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Categories</string>
+    <string name="categories_add">Add category</string>
+    <string name="categories_archived_hint">Archived — hidden when adding</string>
+    <!-- %1$s = an amount such as "40.000 ₫" -->
+    <string name="categories_budget_per_month">Budget %1$s / month</string>
+    <string name="categories_move_up">Move %1$s up</string>
+    <string name="categories_move_down">Move %1$s down</string>
+    <string name="categories_new">New category</string>
+    <string name="categories_edit">Edit category</string>
+    <string name="categories_name">Name</string>
+    <string name="categories_budget_label">Monthly budget (optional)</string>
+    <string name="categories_no_budget">No budget</string>
+    <string name="categories_color">Color</string>
+    <!-- Read out by TalkBack for a color swatch: "Color 3 of 12" -->
+    <string name="categories_color_n">Color %1$d of %2$d</string>
+    <string name="categories_delete_title">Delete \"%1$s\"?</string>
+    <string name="categories_delete_text">Only possible when no transaction uses it. This cannot be undone.</string>
+    <string name="categories_name_taken">\"%1$s\" already exists</string>
+    <string name="categories_in_use">\"%1$s\" is used by transactions — archive it instead</string>
+
+    <!-- Repeating transactions -->
+    <string name="recurring_title">Repeating transactions</string>
+    <string name="recurring_add">Add repeating transaction</string>
+    <string name="recurring_intro">Added automatically every month on their day (when you open the app on or after it). Deleting one keeps the transactions it already added.</string>
+    <string name="recurring_empty">Nothing yet. Add your salary, rent or subscriptions.</string>
+    <!-- %1$d = day of the month (1–31) -->
+    <string name="recurring_every_month">Every month on day %1$d</string>
+    <!-- %1$s = a date such as "14/12/2026" -->
+    <string name="recurring_next">Next: %1$s</string>
+    <string name="recurring_paused">Paused</string>
+    <!-- Read out by TalkBack for the on / off switch; %1$s = category name -->
+    <string name="recurring_active_desc">Active: %1$s</string>
+    <string name="recurring_new">New repeating transaction</string>
+    <string name="recurring_edit">Edit repeating transaction</string>
+    <string name="recurring_first_time">First time:</string>
+    <string name="recurring_then_every_month">Then every month on day %1$d</string>
+    <!-- For days 29–31, which some months do not have -->
+    <string name="recurring_then_every_month_last">Then every month on day %1$d (or the month\'s last day)</string>
+    <string name="recurring_delete_title">Delete this repeating transaction?</string>
+    <string name="recurring_delete_text">Transactions it already added stay. Future ones will not be added.</string>
+    <plurals name="recurring_added_due">
+        <item quantity="one">Added %1$d transaction that was already due</item>
+        <item quantity="other">Added %1$d transactions that were already due</item>
+    </plurals>
+</resources>

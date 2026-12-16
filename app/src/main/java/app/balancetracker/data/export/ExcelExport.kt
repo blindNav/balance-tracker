@@ -1,7 +1,6 @@
 package app.balancetracker.data.export
 
 import app.balancetracker.data.db.Category
-import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
@@ -18,8 +17,6 @@ import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * One year as a workbook in the same layout as Personal_Balance_Tracker.xlsx:
@@ -44,6 +41,7 @@ object ExcelExport {
         currency: String,
         zone: ZoneId,
         people: List<Person> = emptyList(),
+        labels: ExportLabels = ExportLabels(),
     ): XlsxWriter {
         val tracked = summary.months.filterNotNull()
         val countedRows = tracked.flatMap { m -> m.days.flatMap { it.transactions } }
@@ -58,7 +56,7 @@ object ExcelExport {
             .sortedWith(compareBy({ it.sortOrder }, { it.name }))
         // spending without a category gets its own column, so totals still add up
         val expenseColumns: List<Pair<Long?, String>> =
-            expenseCats.map { it.id to it.name } + (if (null in usedExpense) listOf(null to "No category") else emptyList())
+            expenseCats.map { it.id to it.name } + (if (null in usedExpense) listOf(null to labels.noCategory) else emptyList())
 
         val firstCat = 2 // C
         val dailyCol = firstCat + expenseColumns.size
@@ -67,10 +65,10 @@ object ExcelExport {
         val opening = summary.opening ?: 0L
 
         val wb = XlsxWriter()
-        val sum = wb.sheet("Summary")
-        val monthNames = Month.entries.map { it.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
+        val sum = wb.sheet(labels.summarySheet)
+        val monthNames = labels.monthNames
         val monthSheets = Month.entries.map { wb.sheet(monthNames[it.ordinal]) }
-        val txSheet = wb.sheet("Transactions")
+        val txSheet = wb.sheet(labels.transactionsSheet)
 
         // ---- month sheets
         var prevClosing = opening
@@ -78,9 +76,11 @@ object ExcelExport {
             val sh = monthSheets[m.ordinal]
             val ms: MonthSummary? = summary.months[m.ordinal]
             val name = monthNames[m.ordinal]
-            sh.set(0, 1, Text("$name $year — daily spending", Style.TITLE))
-            listOf(0 to "Monthly income", 3 to "Opening balance", 6 to "Total income", 9 to "Total spending",
-                12 to "Income less spending", 15 to "Remaining balance", 18 to "Lent / debt (net)").forEach { (c, t) -> sh.set(c, 3, Text(t, Style.BOLD)) }
+            sh.set(0, 1, Text(labels.monthTitle.format(name, year), Style.TITLE))
+            listOf(
+                0 to labels.monthlyIncome, 3 to labels.openingBalance, 6 to labels.totalIncome, 9 to labels.totalSpending,
+                12 to labels.incomeLessSpending, 15 to labels.remainingBalance, 18 to labels.lentDebtNet,
+            ).forEach { (c, t) -> sh.set(c, 3, Text(t, Style.BOLD)) }
 
             val dayRows = ms?.days?.associate { it.date.dayOfMonth to it.transactions } ?: emptyMap()
             val dayTx = dayRows.mapValues { (_, txs) -> txs.filter { it.loan == null } }
@@ -96,19 +96,19 @@ object ExcelExport {
             val l = colName(loanCol)
 
             sh.set(0, 4, Num(monthlyIncome))
-            sh.set(3, 4, Formula(if (m == Month.JANUARY) "'Summary'!B5" else "'${monthNames[m.ordinal - 1]}'!P4", monthOpening))
+            sh.set(3, 4, Formula(if (m == Month.JANUARY) "'${labels.summarySheet}'!B5" else "'${monthNames[m.ordinal - 1]}'!P4", monthOpening))
             sh.set(6, 4, Formula("A4+SUM(B$FIRST_DAY_ROW:B$LAST_DAY_ROW)", monthlyIncome + totalExtra))
             sh.set(9, 4, Formula("SUM($d$FIRST_DAY_ROW:$d$LAST_DAY_ROW)", totalSpending))
             sh.set(12, 4, Formula("G4-J4", monthlyIncome + totalExtra - totalSpending))
             sh.set(15, 4, Formula("D4+M4+S4", closing))
             sh.set(18, 4, Formula("SUM($l$FIRST_DAY_ROW:$l$LAST_DAY_ROW)", totalLoan))
 
-            sh.set(0, 8, Text("Day", Style.BOLD))
-            sh.set(1, 8, Text("Extra money", Style.BOLD))
+            sh.set(0, 8, Text(labels.day, Style.BOLD))
+            sh.set(1, 8, Text(labels.extraMoney, Style.BOLD))
             expenseColumns.forEachIndexed { i, (_, label) -> sh.set(firstCat + i, 8, Text(label, Style.BOLD)) }
-            sh.set(dailyCol, 8, Text("Daily spending", Style.BOLD))
-            sh.set(runningCol, 8, Text("Running balance", Style.BOLD))
-            sh.set(loanCol, 8, Text("Lent / debt", Style.BOLD))
+            sh.set(dailyCol, 8, Text(labels.dailySpending, Style.BOLD))
+            sh.set(runningCol, 8, Text(labels.runningBalance, Style.BOLD))
+            sh.set(loanCol, 8, Text(labels.lentDebt, Style.BOLD))
 
             var cumExtra = 0L
             var cumSpend = 0L
@@ -146,7 +146,7 @@ object ExcelExport {
                 )
             }
 
-            sh.set(0, TOTAL_ROW, Text("Month total", Style.BOLD))
+            sh.set(0, TOTAL_ROW, Text(labels.monthTotal, Style.BOLD))
             for (c in 1..dailyCol) {
                 val col = colName(c)
                 val cached = when {
@@ -165,10 +165,13 @@ object ExcelExport {
         }
 
         // ---- Summary
-        sum.set(0, 1, Text("Personal balance tracker $year", Style.TITLE))
-        sum.set(0, 4, Text("Currency", Style.BOLD)); sum.set(1, 4, Text(currency))
-        sum.set(0, 5, Text("Starting balance", Style.BOLD)); sum.set(1, 5, Num(opening))
-        listOf("Month", "Opening balance", "Income", "Spending", "Income less spending", "Closing balance", "Lent / debt (net)")
+        sum.set(0, 1, Text(labels.summaryTitle.format(year), Style.TITLE))
+        sum.set(0, 4, Text(labels.currency, Style.BOLD)); sum.set(1, 4, Text(currency))
+        sum.set(0, 5, Text(labels.startingBalance, Style.BOLD)); sum.set(1, 5, Num(opening))
+        listOf(
+            labels.month, labels.openingBalance, labels.income, labels.spending,
+            labels.incomeLessSpending, labels.closingBalance, labels.lentDebtNet,
+        )
             .forEachIndexed { c, t -> sum.set(c, 9, Text(t, Style.BOLD)) }
         var o = opening
         var totalIn = 0L
@@ -194,7 +197,7 @@ object ExcelExport {
             totalOut += out
             totalLoan += loan
         }
-        sum.set(0, 23, Text("Annual total", Style.BOLD))
+        sum.set(0, 23, Text(labels.annualTotal, Style.BOLD))
         sum.set(1, 23, Formula("B5", opening, Style.MONEY_BOLD))
         sum.set(2, 23, Formula("SUM(C10:C21)", totalIn, Style.MONEY_BOLD))
         sum.set(3, 23, Formula("SUM(D10:D21)", totalOut, Style.MONEY_BOLD))
@@ -202,8 +205,8 @@ object ExcelExport {
         sum.set(5, 23, Formula("F21", o, Style.MONEY_BOLD))
         sum.set(6, 23, Formula("SUM(G10:G21)", totalLoan, Style.MONEY_BOLD))
 
-        sum.set(0, 26, Text("Spending by category", Style.BOLD))
-        sum.set(1, 26, Text("Annual total", Style.BOLD))
+        sum.set(0, 26, Text(labels.spendingByCategory, Style.BOLD))
+        sum.set(1, 26, Text(labels.annualTotal, Style.BOLD))
         expenseColumns.forEachIndexed { i, (catId, label) ->
             val row = 27 + i
             val col = colName(firstCat + i)
@@ -228,7 +231,7 @@ object ExcelExport {
         val personNames = people.associate { it.id to it.name }
         val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
-        listOf("Date", "Time", "Type", "Category / person", "Amount", "Note", "Counted").forEachIndexed { c, t -> txSheet.set(c, 1, Text(t, Style.BOLD)) }
+        listOf(labels.date, labels.time, labels.type, labels.categoryOrPerson, labels.amount, labels.note, labels.counted).forEachIndexed { c, t -> txSheet.set(c, 1, Text(t, Style.BOLD)) }
         val countedIds = countedRows.map { it.id }.toSet()
         yearTransactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEachIndexed { i, t ->
             val row = 2 + i
@@ -237,11 +240,11 @@ object ExcelExport {
             txSheet.set(1, row, Text(timeFmt.format(at)))
             val loan = t.loan
             if (loan == null) {
-                txSheet.set(2, row, Text(if (t.type == TxType.INCOME) "Income" else "Spending"))
-                txSheet.set(3, row, Text(t.categoryId?.let(catNames::get) ?: "No category"))
+                txSheet.set(2, row, Text(if (t.type == TxType.INCOME) labels.income else labels.spending))
+                txSheet.set(3, row, Text(t.categoryId?.let(catNames::get) ?: labels.noCategory))
             } else {
-                txSheet.set(2, row, Text(loan.exportLabel))
-                txSheet.set(3, row, Text(t.personId?.let(personNames::get) ?: "Unknown person"))
+                txSheet.set(2, row, Text(labels.loan(loan)))
+                txSheet.set(3, row, Text(t.personId?.let(personNames::get) ?: labels.unknownPerson))
             }
             txSheet.set(4, row, Num(t.signedAmount))
             t.note?.let { txSheet.set(5, row, Text(it)) }
@@ -249,10 +252,10 @@ object ExcelExport {
                 6, row,
                 Text(
                     when {
-                        t.id in countedIds && loan != null -> "balance only"
-                        t.id in countedIds -> "yes"
-                        t.excluded -> "no (own transfer)"
-                        else -> "no (before start date)"
+                        t.id in countedIds && loan != null -> labels.balanceOnly
+                        t.id in countedIds -> labels.yes
+                        t.excluded -> labels.noOwnTransfer
+                        else -> labels.noBeforeStart
                     },
                 ),
             )
@@ -262,39 +265,40 @@ object ExcelExport {
     }
 }
 
-/** Type of a lent / debt entry in the exports. */
-private val LoanKind.exportLabel: String
-    get() = when (this) {
-        LoanKind.LEND -> "Lent"
-        LoanKind.LENT_REPAID -> "Lent repaid"
-        LoanKind.BORROW -> "Borrowed"
-        LoanKind.DEBT_REPAID -> "Debt repaid"
-    }
-
 /**
  * All transactions as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly). Lent / debt entries
- * have their kind as type, no category and the person in the last column.
+ * have their kind as type, no category and the person in the last column. Column names and the
+ * type / counted values are [labels] in lower case.
  */
 object CsvExport {
-    fun build(transactions: List<Txn>, categories: List<Category>, zone: ZoneId, people: List<Person> = emptyList()): String {
+    fun build(
+        transactions: List<Txn>,
+        categories: List<Category>,
+        zone: ZoneId,
+        people: List<Person> = emptyList(),
+        labels: ExportLabels = ExportLabels(),
+    ): String {
         val names = categories.associate { it.id to it.name }
         val personNames = people.associate { it.id to it.name }
         val dt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         val tm = DateTimeFormatter.ofPattern("HH:mm")
         return buildString {
             append('\uFEFF')
-            append("date,time,type,category,amount,note,counted,person\r\n")
+            append(
+                listOf(labels.date, labels.time, labels.type, labels.category, labels.amount, labels.note, labels.counted, labels.person)
+                    .joinToString(",") { quote(it.lowercase()) } + "\r\n",
+            )
             transactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEach { t ->
                 val at = Instant.ofEpochMilli(t.timestamp).atZone(zone)
                 append(
                     listOf(
                         dt.format(at),
                         tm.format(at),
-                        t.loan?.exportLabel?.lowercase() ?: if (t.type == TxType.INCOME) "income" else "spending",
+                        (t.loan?.let(labels::loan) ?: if (t.type == TxType.INCOME) labels.income else labels.spending).lowercase(),
                         t.categoryId?.let(names::get) ?: "",
                         t.signedAmount.toString(),
                         t.note ?: "",
-                        if (t.excluded) "no" else "yes",
+                        if (t.excluded) labels.no else labels.yes,
                         t.personId?.let(personNames::get) ?: "",
                     ).joinToString(",") { quote(it) },
                 )
