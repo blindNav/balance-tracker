@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,10 +23,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.ui.formatDateTime
 import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.loans.LoanColor
+import app.balancetracker.ui.loans.UNKNOWN_PERSON
+import app.balancetracker.ui.loans.entryTitle
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
 
@@ -48,26 +55,44 @@ fun MoneyLine(label: String, value: Long, color: Color) {
     }
 }
 
-/** One transaction in a list (Home, Day, History). */
+/**
+ * One transaction in a list (Home, Day, History, a person's entries). A lent / debt entry shows
+ * its [person] instead of a category.
+ */
 @Composable
-fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit) {
+fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit, person: Person? = null) {
     val income = txn.type == TxType.INCOME
+    val loan = txn.loan
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = { ColorDot(category?.color) },
+        leadingContent = {
+            if (loan != null) {
+                Icon(Icons.Filled.Person, contentDescription = null, tint = LoanColor, modifier = Modifier.size(16.dp))
+            } else {
+                ColorDot(category?.color)
+            }
+        },
         supportingContent = {
             Column {
                 Text(formatDateTime(txn.timestamp))
                 if (!txn.note.isNullOrBlank()) Text(txn.note, maxLines = 1)
                 if (txn.excluded) Text("Not counted (own transfer)", color = MaterialTheme.colorScheme.outline)
+                if (loan != null && !txn.excluded) Text("Balance only — not income or spending", color = MaterialTheme.colorScheme.outline)
             }
         },
         trailingContent = {
             Text(
                 (if (income) "+" else "-") + formatVnd(txn.amount),
-                color = if (txn.excluded) MaterialTheme.colorScheme.outline else if (income) IncomeColor else ExpenseColor,
+                color = when {
+                    txn.excluded -> MaterialTheme.colorScheme.outline
+                    loan != null -> LoanColor
+                    income -> IncomeColor
+                    else -> ExpenseColor
+                },
                 fontWeight = FontWeight.SemiBold,
             )
         },
-    ) { Text(category?.name ?: "No category") }
+    ) {
+        Text(if (loan != null) loan.entryTitle(person?.name ?: UNKNOWN_PERSON) else category?.name ?: "No category")
+    }
 }

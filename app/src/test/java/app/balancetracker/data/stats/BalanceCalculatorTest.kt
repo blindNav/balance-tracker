@@ -1,5 +1,6 @@
 package app.balancetracker.data.stats
 
+import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import org.junit.Assert.assertEquals
@@ -159,5 +160,47 @@ class BalanceCalculatorTest {
         assertEquals(3_000_000, empty.opening)
         assertEquals(empty.opening, empty.closing)
         assertNull(calc.day(LocalDate.parse("2025-12-31"), txns))
+    }
+
+    private fun loan(date: String, amount: Long, kind: LoanKind) = tx(date, amount, kind.type, category = null).copy(loan = kind, personId = 1)
+
+    @Test
+    fun lent_and_debt_move_the_balance_but_are_not_income_or_spending() {
+        val txns = listOf(
+            tx("2026-01-01", 10_000_000, TxType.INCOME, category = 1),
+            tx("2026-01-02", 50_000),
+            loan("2026-01-02", 500_000, LoanKind.LEND),
+            loan("2026-01-10", 2_000_000, LoanKind.BORROW),
+            loan("2026-01-20", 200_000, LoanKind.LENT_REPAID),
+            loan("2026-01-25", 1_000_000, LoanKind.DEBT_REPAID),
+            loan("2026-02-03", 100_000, LoanKind.LEND),
+        )
+        val jan = calc.month(YearMonth.of(2026, 1), txns)!!
+        assertEquals(10_000_000, jan.income)
+        assertEquals(50_000, jan.spending)
+        assertEquals(mapOf<Long?, Long>(10L to 50_000), jan.spendingByCategory) // no "No category" from lent / debt
+        assertEquals(-500_000L + 2_000_000 + 200_000 - 1_000_000, jan.loanNet)
+        assertEquals(1_000_000L + 10_000_000 - 50_000 + 700_000, jan.closing)
+        // running balance per day includes them
+        val day2 = jan.days.first { it.date == LocalDate.parse("2026-01-02") }
+        assertEquals(1_000_000L + 10_000_000 - 50_000 - 500_000, day2.balance)
+        assertEquals(-500_000L, day2.loanNet)
+        assertEquals(jan.closing, jan.days.last().balance)
+
+        // the next month opens from that closing
+        val feb = calc.month(YearMonth.of(2026, 2), txns)!!
+        assertEquals(jan.closing, feb.opening)
+        assertEquals(feb.opening - 100_000, feb.closing)
+
+        val d = calc.day(LocalDate.parse("2026-01-02"), txns)!!
+        assertEquals(50_000, d.spending)
+        assertEquals(-500_000L, d.loanNet)
+        assertEquals(d.opening + d.net + d.loanNet, d.closing)
+        assertEquals(2, d.transactions.size)
+
+        val y = calc.year(2026, txns)
+        assertEquals(50_000, y.spending)
+        assertEquals(600_000L, y.loanNet)
+        assertEquals(feb.closing, y.closing)
     }
 }

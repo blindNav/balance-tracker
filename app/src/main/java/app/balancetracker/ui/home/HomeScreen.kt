@@ -28,6 +28,7 @@ import app.balancetracker.ui.components.SectionCard
 import app.balancetracker.ui.components.TxnRow
 import app.balancetracker.ui.components.tabContentPadding
 import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.loans.LoanTotalsCard
 import app.balancetracker.ui.settings.UpdateBanner
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
@@ -35,7 +36,7 @@ import java.time.LocalDate
 
 /** Home tab: balance, this month, recent transactions. Scaffold / FAB live in MainScreen. */
 @Composable
-fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (LocalDate) -> Unit) {
+fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (LocalDate) -> Unit, onOpenLoans: () -> Unit) {
     val vm = appViewModel { HomeViewModel(it) }
     val recent by vm.recent.collectAsStateWithLifecycle()
     val balance by vm.balance.collectAsStateWithLifecycle()
@@ -43,6 +44,8 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
     val today by vm.todayTotals.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
     val categories by vm.categoriesById.collectAsStateWithLifecycle()
+    val loans by vm.loans.collectAsStateWithLifecycle()
+    val people by vm.peopleById.collectAsStateWithLifecycle()
     val todayDate = rememberToday()
 
     LazyColumn(
@@ -78,12 +81,19 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
         if (budgets.isNotEmpty()) {
             item(key = "budgets") { BudgetCard(budgets) }
         }
+        loans?.let { s ->
+            item(key = "loans") {
+                LoanTotalsCard(s, Modifier.clickable(onClick = onOpenLoans), showNote = false) {
+                    Text("See people →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         item(key = "recent") { Text("Recent transactions", style = MaterialTheme.typography.titleMedium) }
         if (recent.isEmpty()) {
             item(key = "empty") { Text("No transactions yet. Tap Add to enter one.", style = MaterialTheme.typography.bodyMedium) }
         }
         items(recent, key = { it.id }) { txn ->
-            TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) })
+            TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) }, person = txn.personId?.let(people::get))
             HorizontalDivider()
         }
     }

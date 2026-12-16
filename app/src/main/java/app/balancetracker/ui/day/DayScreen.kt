@@ -41,6 +41,7 @@ import app.balancetracker.ui.components.TxnRow
 import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.components.CategoryBreakdown
 import app.balancetracker.ui.components.PeriodPicker
+import app.balancetracker.ui.loans.LoanColor
 import app.balancetracker.ui.theme.ExpenseColor
 import app.balancetracker.ui.theme.IncomeColor
 import java.time.LocalDate
@@ -62,6 +63,7 @@ fun DayScreen(
     val date by vm.date.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val people by vm.people.collectAsStateWithLifecycle()
     var pickDate by rememberSaveable { mutableStateOf(false) }
     val today = rememberToday()
     val snackbar = remember { SnackbarHostState() }
@@ -112,6 +114,7 @@ fun DayScreen(
                         MoneyLine("Balance at start of day", s.opening, MaterialTheme.colorScheme.onSurface)
                         MoneyLine("Income", s.income, IncomeColor)
                         MoneyLine("Spending", s.spending, ExpenseColor)
+                        if (s.loanNet != 0L) MoneyLine("Lent / debt", s.loanNet, LoanColor)
                         HorizontalDivider()
                         MoneyLine("Balance at end of day", s.closing, MaterialTheme.colorScheme.primary)
                     }
@@ -126,7 +129,7 @@ fun DayScreen(
             item(key = "txn-title") { Text("Transactions (${state.all.size})", style = MaterialTheme.typography.titleMedium) }
             if (state.all.isEmpty()) item(key = "empty") { Text("Nothing on this day.") }
             items(state.all, key = { it.id }) { t ->
-                TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) })
+                TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get))
                 HorizontalDivider()
             }
         }

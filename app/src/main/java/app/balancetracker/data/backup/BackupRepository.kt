@@ -49,6 +49,7 @@ class BackupRepository(
                 categories = db.categoryDao().getAll(),
                 transactions = db.txnDao().getAll(),
                 recurring = db.recurringDao().getAll(),
+                people = db.personDao().getAll(),
             )
         }
     }
@@ -85,7 +86,9 @@ class BackupRepository(
                 db.recurringDao().deleteAll()
                 db.txnDao().deleteAll()
                 db.categoryDao().deleteAll()
+                db.personDao().deleteAll()
                 db.categoryDao().insertAllKeepIds(data.categories)
+                db.personDao().insertAllKeepIds(data.people)
                 db.txnDao().insertAll(data.transactions)
                 db.recurringDao().insertAll(data.recurring)
             }

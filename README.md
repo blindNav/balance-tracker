@@ -9,7 +9,7 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.5.2)
+## Features (v0.6.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
@@ -17,6 +17,9 @@ Full design: [PLAN.md](PLAN.md).
   with each day's spending), **Year** (= Excel Summary).
 - **Day view**: balance before / after, spending by category and every transaction of any day.
 - **History** tab: search all transactions (note, category, amount), filter by period / type / category.
+- **Lent & debt** (Home card, Settings): people you lend to / borrow from, each with what they
+  owed before tracking (not in the balance). Entries "I lent", "They paid me back", "I borrowed",
+  "I paid back" change the balance but not income / spending; Home shows total lent and total debt.
 - **Categories and budgets** (Settings): add, rename, color, reorder, archive; monthly budget per
   spending category with a warning on Home when over.
 - **Repeating transactions** (Settings): salary, rent, subscriptions added on their day each month.
@@ -32,7 +35,7 @@ Full design: [PLAN.md](PLAN.md).
 
 | What | Location on the phone |
 |---|---|
-| Transactions, categories, budgets, repeating transactions | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
+| Transactions, categories, budgets, repeating transactions, people (lent / debt) | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
 | Settings (initial balance, backup file) | `/data/data/app.balancetracker/files/datastore/settings.preferences_pb` |
 
 App-private storage: other apps can't read it, Google cloud backup is off (`allowBackup=false` +
@@ -109,7 +112,7 @@ end (`--keep` leaves it running).
   Gradle daemon (no separate Kotlin daemon).
 
 Tests: `MigrationTest` (every shipped database version updates without losing data), `DaoTest` (search,
-search totals, budgets, category use, period sums), `StatsRepositoryTest` (one period's opening sum and
+search totals, budgets, category use, period sums, lent / debt totals), `StatsRepositoryTest` (one period's opening sum and
 rows, kept up to date), `ReminderDeviceTest`, `HomeViewModelTest` (Home follows the date),
 `AppFlowTest` (setup → add → budget warning → History search; edit in an archived category → delete → undo;
 repeating transaction added on return to the app).
@@ -126,13 +129,14 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 |---|---|
 | Merged manifest has only INTERNET, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED and no notification-listener / accessibility service | `verify<Variant>Permissions` task in `app/build.gradle.kts` (runs with `assemble*` and `check`) |
 | No notification-listener, SMS, accessibility or screen-capture code; network code only in `update/UpdateChecker.kt` and only to GitHub; PendingIntent only in `reminder/Reminder.kt` | `app/src/test/.../SourceGuardTest.kt` |
-| Month / year numbers follow the Excel rules | `BalanceCalculatorTest` |
+| Month / year numbers follow the Excel rules; lent / debt only in the balance | `BalanceCalculatorTest` |
+| Lent / debt per person and totals (initial amounts, deleted people) | `LoanSummaryTest` |
 | Reading one period (SQL opening sum + its rows) gives exactly the old whole-history results, in several time zones | `BalanceCalculatorEquivalenceTest` |
 | Stats screens reload only when the initial balance or its date change | `BalanceStartTest` |
-| Backup file round-trips (v2), still reads v1, rejects other files and damaged repeating entries | `BackupCodecTest` |
+| Backup file round-trips (v3), still reads v1 / v2, rejects other files, damaged repeating entries and lent / debt entries with the wrong direction | `BackupCodecTest` |
 | Auto backup: waits for the last change, reports failures, a cancelled write is not a failure | `AutoBackupTest` |
 | Settings defaults, storing, restore | `SettingsStoreTest` |
-| Excel export: every formula recomputes to its cached value; CSV quoting | `ExcelExportTest` |
+| Excel export: every formula recomputes to its cached value (with lent / debt too); CSV quoting | `ExcelExportTest` |
 | Repeating transactions: month-end clamp, catch-up, no duplicates | `RecurringPlannerTest` |
 | Reminder time (today / tomorrow) | `ReminderTest` |
 | "Today" moves on at midnight and when the app is opened again (fake clock) | `TodayTest` |

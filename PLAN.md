@@ -64,14 +64,21 @@ app/src/main/java/app/balancetracker/
 
 ## 3. Data model
 
-Room database `balance.db`, schema version 3 (`app/schemas/`). Every schema change gets a
+Room database `balance.db`, schema version 4 (`app/schemas/`). Every schema change gets a
 `Migration`; no destructive fallback.
 
 | Table | Columns | Notes |
 |---|---|---|
 | `categories` | id, name, type, color, sortOrder, archived, monthlyBudget | unique (name, type); archived = hidden from pickers, history kept |
-| `transactions` | id, amount, type, timestamp, categoryId, note, excluded | indexes on timestamp, categoryId; category delete sets NULL; `excluded` = own transfer, left out of all totals |
+| `transactions` | id, amount, type, timestamp, categoryId, note, excluded, loan, personId | indexes on timestamp, categoryId, personId; category / person delete sets NULL; `excluded` = own transfer, left out of all totals; `loan` set = lent / debt entry (see below) |
 | `recurring` | id, amount, type, categoryId, note, dayOfMonth, startMonth, lastAddedMonth, active | months as `year * 12 + (month − 1)` |
+| `people` | id, name, initialLent, initialDebt, archived | unique name (case ignored in the app); initial amounts = owed before tracking, not in the balance |
+
+Lent / debt entries (`loan`): `LEND` (balance −, lent +), `LENT_REPAID` (balance +, lent −),
+`BORROW` (balance +, debt +), `DEBT_REPAID` (balance −, debt −). `type` is always the balance
+direction, so balance sums need no change; they have no category and are left out of income,
+spending, budgets and category breakdowns. Per person: owes you = initialLent + lent − repaid;
+you owe = initialDebt + borrowed − repaid (entries of any date, also before the start date).
 
 Settings (DataStore): currency, initial balance + its date, onboarding done, backup file URI,
 last backup, auto backup, auto update check, last update check, reminder on / time / only-if-empty.
@@ -99,6 +106,8 @@ Differences from Excel (intentional):
   date); transactions before that date are ignored.
 - Transactions without a category count in income / spending / balance; they show as
   "No category" in breakdowns.
+- Lent / debt entries count in the balance only (`loanNet` of a day / month / year); the export
+  puts them in their own column after the running balance, and `S4` adds them to `P4`.
 - Opening balance chains across years (Excel resets to `Summary!B5` each workbook).
 - "Monthly income" is just an income category, not a special cell — same result in `G4`.
 - Gas-column double count bug is not copied.
@@ -107,12 +116,14 @@ Differences from Excel (intentional):
 
 | Screen | Content |
 |---|---|
-| Home | Balance, today, this month, budget warnings, recent transactions, Add button. Tap a row → edit; tap Today → day view. |
+| Home | Balance, today, this month, lent & debt totals, budget warnings, recent transactions, Add button. Tap a row → edit; tap Today → day view; tap Lent & debt → people. |
 | Month | Header = Excel row 4 (Opening, Income, Spending, Net, Remaining), calendar with each day's spending, daily list with running balance, category breakdown with budgets. |
 | Year | 12-month table (= Summary A9:F23), annual totals, spending by category. Tap a month → Month. |
-| History | Search note / category / amount; filter by period, type, category; count and totals of all matches. |
+| History | Search note / category / person / amount; filter by period, type (or lent / debt), category; count and totals of all matches. |
 | Day | Balance before / after, totals, by category, every transaction (own transfers too). |
-| Add / Edit | Type, amount ("000" button), category, date + time, note, "own transfer — not counted". Delete with undo. |
+| Add / Edit | Spending / Income / Lent & debt, amount ("000" button), category (or kind + person, "New person"), date + time, note, "own transfer — not counted". Delete with undo. |
+| Lent & debt | Total lent / total debt, every person with what they owe / you owe; add person (name, owed before tracking). |
+| Person | Owes you / you owe with the breakdown, their entries, Add entry; edit, archive, delete if unused. |
 | Categories | Add / rename / color / budget / reorder / archive; delete if unused. |
 | Repeating | Monthly entries added on their day; pause / resume, edit, delete. |
 | Settings | Initial balance, data links, export (.xlsx / .csv), backup / restore / auto backup, reminder, app updates, privacy. |
@@ -138,6 +149,7 @@ Differences from Excel (intentional):
 | M2b | Backup / restore JSON via system file picker (Google Drive), auto backup; stable signing key; DB migration 1→2 | Done (v0.3.0) |
 | M2c | Day view + month calendar, update check (GitHub Releases), CI + release workflow | Done (v0.4.0) |
 | M3 | Categories CRUD + monthly budgets, History tab (search / filter), repeating transactions; DB migration 2→3, backup v2 | Done (v0.5.0) |
+| M4 | Lent & debt per person (initial amounts, lend / borrow / repay entries); DB migration 3→4, backup v3 | Done (v0.6.0) |
 | M4 | Optional daily reminder (inexact daily alarm, POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED) | Done (v0.5.0) |
 | M5 | Export XLSX in the template layout (formulas) + CSV | Done (v0.5.0) |
 | R1 | Review pass: stats read one period at a time, reliability fixes (auto backup, reminder, restore validation, double tap), shared UI components, saveable dialogs, tests for auto backup / update check / settings | Done (v0.5.2) |

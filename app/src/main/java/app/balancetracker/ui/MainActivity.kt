@@ -25,6 +25,8 @@ import androidx.navigation.navArgument
 import app.balancetracker.appContainer
 import app.balancetracker.ui.categories.CategoriesScreen
 import app.balancetracker.ui.day.DayScreen
+import app.balancetracker.ui.loans.LoansScreen
+import app.balancetracker.ui.loans.PersonScreen
 import app.balancetracker.ui.onboarding.OnboardingScreen
 import app.balancetracker.ui.recurring.RecurringScreen
 import app.balancetracker.ui.settings.SettingsScreen
@@ -55,14 +57,18 @@ object Routes {
     const val SETTINGS = "settings"
     const val CATEGORIES = "categories"
     const val RECURRING = "recurring"
-    const val TXN = "txn?id={id}&date={date}"
+    const val LOANS = "loans"
+    const val PERSON = "person/{id}"
+    const val TXN = "txn?id={id}&date={date}&person={person}"
     const val DAY = "day/{date}"
 
-    /** id = null → add a new transaction (on [date] if given, else now). */
-    fun txn(id: Long? = null, date: LocalDate? = null) =
-        "txn?id=${id ?: -1}&date=${date?.toEpochDay() ?: Long.MIN_VALUE}"
+    /** id = null → add a new transaction (on [date] if given, else now; a lent / debt entry for [person] if given). */
+    fun txn(id: Long? = null, date: LocalDate? = null, person: Long? = null) =
+        "txn?id=${id ?: -1}&date=${date?.toEpochDay() ?: Long.MIN_VALUE}&person=${person ?: -1}"
 
     fun day(date: LocalDate) = "day/${date.toEpochDay()}"
+
+    fun person(id: Long) = "person/$id"
 }
 
 @Composable
@@ -95,6 +101,7 @@ private fun AppNav(startDestination: String) {
                 onAdd = { entry.ifResumed { nav.navigate(Routes.txn()) } },
                 onOpenTxn = { entry.ifResumed { nav.navigate(Routes.txn(it)) } },
                 onOpenDay = { entry.ifResumed { nav.navigate(Routes.day(it)) } },
+                onOpenLoans = { entry.ifResumed { nav.navigate(Routes.LOANS) } },
             )
         }
         composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.LongType })) { entry ->
@@ -110,17 +117,34 @@ private fun AppNav(startDestination: String) {
             arguments = listOf(
                 navArgument("id") { type = NavType.LongType; defaultValue = -1L },
                 navArgument("date") { type = NavType.LongType; defaultValue = Long.MIN_VALUE },
+                navArgument("person") { type = NavType.LongType; defaultValue = -1L },
             ),
         ) { entry ->
             val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
             val date = entry.arguments?.getLong("date")?.takeIf { it != Long.MIN_VALUE }?.let(LocalDate::ofEpochDay)
-            TxnEditScreen(id = id, presetDate = date, onBack = { entry.ifResumed { nav.popBackStack() } })
+            val person = entry.arguments?.getLong("person")?.takeIf { it > 0 }
+            TxnEditScreen(id = id, presetDate = date, presetPersonId = person, onBack = { entry.ifResumed { nav.popBackStack() } })
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(
                 onBack = { entry.ifResumed { nav.popBackStack() } },
                 onOpenCategories = { entry.ifResumed { nav.navigate(Routes.CATEGORIES) } },
                 onOpenRecurring = { entry.ifResumed { nav.navigate(Routes.RECURRING) } },
+                onOpenLoans = { entry.ifResumed { nav.navigate(Routes.LOANS) } },
+            )
+        }
+        composable(Routes.LOANS) { entry ->
+            LoansScreen(
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onOpenPerson = { entry.ifResumed { nav.navigate(Routes.person(it)) } },
+            )
+        }
+        composable(Routes.PERSON, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            PersonScreen(
+                personId = entry.arguments?.getLong("id") ?: -1,
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onOpenTxn = { entry.ifResumed { nav.navigate(Routes.txn(it)) } },
+                onAdd = { entry.ifResumed { nav.navigate(Routes.txn(person = it)) } },
             )
         }
         composable(Routes.CATEGORIES) { entry -> CategoriesScreen(onBack = { entry.ifResumed { nav.popBackStack() } }) }

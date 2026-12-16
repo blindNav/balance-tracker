@@ -4,9 +4,12 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -103,6 +107,35 @@ class AppFlowTest {
         waitFor("4.955.000 ₫")
     }
 
+    /**
+     * A new person who already owed 100.000 ₫, then "I lent" 500.000 ₫: the balance drops, spending
+     * does not, and the person owes 600.000 ₫.
+     */
+    @Test
+    fun lend_to_a_new_person() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
+        rule.onNodeWithContentDescription("Add transaction").performClick()
+        waitFor("Amount (VND)")
+        click("Lent / debt")
+        click("New person")
+        field("Name").performTextInput("Chi")
+        field("Already owes you (optional)").performTextInput("100000")
+        rule.onAllNodes(hasText("Save") and hasClickAction() and hasAnyAncestor(isDialog())).onFirst().performClick()
+        waitFor("Chi: Owes you 100.000 ₫")
+        field("Amount (VND)").performTextInput("500000")
+        click("Save")
+
+        waitFor("4.455.000 ₫") // balance 4.955.000 − 500.000
+        assertEquals("spending unchanged", 0, rule.onAllNodes(hasText("545.000 ₫")).fetchSemanticsNodes().size)
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("loans") // below the fold on the test screen
+        waitFor("600.000 ₫") // total lent
+        click("See people →")
+        waitFor("Owes you 600.000 ₫")
+        click("Chi")
+        waitFor("Owes you now")
+        rule.onNodeWithText("Lent to Chi").assertExists()
+    }
+
     @Test
     fun onboarding_add_budget_history() = logScreenOnFailure {
         setUpWithOneFoodTransaction()
@@ -119,8 +152,8 @@ class AppFlowTest {
         waitFor("Over budget: Food")
 
         click("History")
-        waitFor("Search note, category or amount")
-        field("Search note, category or amount").performTextInput("45.000")
+        waitFor("Search note, category, person or amount")
+        field("Search note, category, person or amount").performTextInput("45.000")
         waitFor("1 transaction")
         rule.onNodeWithText("-45.000 ₫").assertExists()
     }

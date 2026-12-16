@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.escapeLike
@@ -26,7 +27,10 @@ enum class Period(val label: String) { ALL("All time"), THIS_MONTH("This month")
 
 data class HistoryFilter(
     val text: String = "",
+    /** Only income or only spending (no lent / debt entries); null = any. */
     val type: TxType? = null,
+    /** Only lent / debt entries. */
+    val loans: Boolean = false,
     val categoryId: Long? = null,
     val period: Period = Period.ALL,
 )
@@ -61,8 +65,8 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
             val digits = typed.filter(Char::isDigit).takeIf { it.length >= 2 && typed.all { ch -> ch.isDigit() || ch == '.' || ch == ',' } } ?: ""
             val text = if (digits.isNotEmpty()) "" else escapeLike(typed)
             combine(
-                dao.search(text, digits, f.type, f.categoryId, from, to, LIMIT),
-                dao.searchTotals(text, digits, f.type, f.categoryId, from, to),
+                dao.search(text, digits, f.type, f.loans, f.categoryId, from, to, LIMIT),
+                dao.searchTotals(text, digits, f.type, f.loans, f.categoryId, from, to),
             ) { rows, all -> HistoryResult(rows, all.rowCount, spending = all.expense, income = all.income) }
         }
         .stateIn(viewModelScope, whileSubscribed, null)
@@ -70,6 +74,8 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     val categories: StateFlow<List<Category>> = c.categories.stateIn(viewModelScope, whileSubscribed, emptyList())
 
     val categoriesById: StateFlow<Map<Long, Category>> = c.categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    val peopleById: StateFlow<Map<Long, Person>> = c.peopleById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     private fun range(p: Period, today: LocalDate): Pair<Long, Long> {
         val zone = ZoneId.systemDefault()

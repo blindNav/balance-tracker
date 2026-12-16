@@ -48,6 +48,7 @@ import app.balancetracker.ui.components.SectionCard
 import app.balancetracker.ui.formatCompact
 import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.loans.LoanColor
 import app.balancetracker.ui.components.MoneyLine
 import app.balancetracker.ui.components.tabContentPadding
 import app.balancetracker.ui.rememberToday
@@ -98,6 +99,7 @@ private fun LazyListScope.monthContent(s: MonthSummary, categories: Map<Long, Ca
             MoneyLine("Income", s.income, IncomeColor)
             MoneyLine("Spending", s.spending, ExpenseColor)
             MoneyLine("Income less spending", s.net, MaterialTheme.colorScheme.onSurface)
+            if (s.loanNet != 0L) MoneyLine("Lent / debt", s.loanNet, LoanColor)
             HorizontalDivider()
             MoneyLine("Remaining balance", s.closing, MaterialTheme.colorScheme.primary)
         }
@@ -173,6 +175,7 @@ private fun DayItem(day: DayRow, onOpenDay: (LocalDate) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (day.income > 0) Text("+" + formatVnd(day.income), color = IncomeColor)
                     if (day.spending > 0) Text("-" + formatVnd(day.spending), color = ExpenseColor)
+                    if (day.loanNet != 0L) Text((if (day.loanNet > 0) "+" else "") + formatVnd(day.loanNet), color = LoanColor)
                 }
             },
             trailingContent = {
@@ -212,6 +215,7 @@ fun YearTab(padding: PaddingValues, onOpenMonth: (YearMonth) -> Unit) {
                         MoneyLine("Total income", y.income, IncomeColor)
                         MoneyLine("Total spending", y.spending, ExpenseColor)
                         MoneyLine("Income less spending", y.net, MaterialTheme.colorScheme.onSurface)
+                        if (y.loanNet != 0L) MoneyLine("Lent / debt", y.loanNet, LoanColor)
                         HorizontalDivider()
                         MoneyLine("Closing balance", y.closing!!, MaterialTheme.colorScheme.primary)
                     }

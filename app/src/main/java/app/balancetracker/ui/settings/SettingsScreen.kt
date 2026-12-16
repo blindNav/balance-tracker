@@ -32,7 +32,7 @@ import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecurring: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecurring: () -> Unit, onOpenLoans: () -> Unit) {
     val vm = appViewModel { SettingsViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val s = settings ?: return
@@ -74,6 +74,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
                 listOf(
                     "Categories and budgets →" to onOpenCategories,
                     "Repeating transactions →" to onOpenRecurring,
+                    "Lent & debt (people) →" to onOpenLoans,
                 ).forEach { (label, action) ->
                     Text(
                         label,

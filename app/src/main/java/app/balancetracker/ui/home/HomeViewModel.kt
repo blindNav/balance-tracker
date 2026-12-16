@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.data.AppSettings
+import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.balanceStart
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Totals
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.TxnDao
@@ -30,12 +32,19 @@ class HomeViewModel(
     settings: Flow<AppSettings>,
     /** Today's date. It changes at midnight, so "Today" and "This month" follow the calendar while the app stays open. */
     dates: Flow<LocalDate>,
+    loans: Flow<LoanSummary>,
+    people: Flow<Map<Long, Person>>,
 ) : ViewModel() {
-    constructor(c: AppContainer) : this(c.db.txnDao(), c.categories, c.settingsStore.settings, c.today.date)
+    constructor(c: AppContainer) : this(c.db.txnDao(), c.categories, c.settingsStore.settings, c.today.date, c.loans, c.peopleById)
+
+    /** Total lent / total debt; null while loading. */
+    val loans: StateFlow<LoanSummary?> = loans.stateIn(viewModelScope, whileSubscribed, null)
+
+    val peopleById: StateFlow<Map<Long, Person>> = people.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     val recent: StateFlow<List<Txn>> = txnDao.observeRecent(200).stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    /** Initial balance + every non-excluded transaction since the initial-balance date. */
+    /** Initial balance + every non-excluded transaction since the initial-balance date (lent / debt entries included). */
     val balance: StateFlow<Long?> = settings.balanceStart()
         .flatMapLatest { s -> txnDao.observeNetSince(s.startMillis(ZoneId.systemDefault())).map { net -> s.initialBalance?.plus(net) } }
         .stateIn(viewModelScope, whileSubscribed, null)

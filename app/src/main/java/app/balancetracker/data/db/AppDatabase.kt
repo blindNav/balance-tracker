@@ -13,25 +13,27 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - v1 (app 0.2.0): same version number, manual-entry schema (notification fields removed).
  * - v2 (app 0.3.0): manual-entry schema. [MIGRATION_1_2] accepts either kind of v1.
  * - v3 (app 0.5.0): category budgets + repeating transactions ([MIGRATION_2_3]).
+ * - v4 (app 0.6.0): people + lent / debt entries ([MIGRATION_3_4]).
  *
  * Never use fallbackToDestructiveMigration: it would wipe the user's data on update.
  */
 @Database(
-    entities = [Category::class, Txn::class, Recurring::class],
-    version = 3,
+    entities = [Category::class, Txn::class, Recurring::class, Person::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun txnDao(): TxnDao
     abstract fun recurringDao(): RecurringDao
+    abstract fun personDao(): PersonDao
 
     companion object {
         const val NAME = "balance.db"
 
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
     }
 }
@@ -79,3 +81,34 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_categoryId` ON `recurring` (`categoryId`)")
     }
 }
+
+/** 0.6.0: people, and lent / debt entries in transactions (loan kind + person). */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `people` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`initialLent` INTEGER NOT NULL, `initialDebt` INTEGER NOT NULL, `archived` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_people_name` ON `people` (`name`)")
+        // A new foreign key: rebuild transactions (Room's way to change constraints), keeping every row and id.
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `transactions_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`amount` INTEGER NOT NULL, `type` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `categoryId` INTEGER, " +
+                "`note` TEXT, `excluded` INTEGER NOT NULL, `loan` TEXT, `personId` INTEGER, " +
+                "FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , " +
+                "FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        )
+        db.execSQL(
+            "INSERT INTO `transactions_new` (`id`, `amount`, `type`, `timestamp`, `categoryId`, `note`, `excluded`) " +
+                "SELECT `id`, `amount`, `type`, `timestamp`, `categoryId`, `note`, `excluded` FROM `transactions`",
+        )
+        db.execSQL("DROP TABLE `transactions`")
+        db.execSQL("ALTER TABLE `transactions_new` RENAME TO `transactions`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_timestamp` ON `transactions` (`timestamp`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId` ON `transactions` (`categoryId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_personId` ON `transactions` (`personId`)")
+    }
+}
+
+/** Every migration, oldest first (the app and MigrationTest use the same list). */
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

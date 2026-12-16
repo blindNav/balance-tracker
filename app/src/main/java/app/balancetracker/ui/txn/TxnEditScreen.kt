@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,9 +31,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +51,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.ui.appViewModel
@@ -50,9 +61,12 @@ import app.balancetracker.ui.components.ColorDot
 import app.balancetracker.ui.components.ConfirmDeleteDialog
 import app.balancetracker.ui.components.DatePickerPopup
 import app.balancetracker.ui.components.TimePickerPopup
-import app.balancetracker.ui.components.TxTypeSelector
 import app.balancetracker.ui.formatDate
 import app.balancetracker.ui.formatVnd
+import app.balancetracker.ui.loans.PersonDialog
+import app.balancetracker.ui.loans.choiceLabel
+import app.balancetracker.ui.loans.effect
+import app.balancetracker.ui.loans.statusText
 import app.balancetracker.ui.parseAmount
 import java.time.Instant
 import java.time.LocalDate
@@ -63,23 +77,39 @@ import java.time.format.DateTimeFormatter
 
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
-/** Add a transaction (id == null) or edit / delete an existing one. */
+/** What the form enters: income / spending with a category, or a lent / debt entry with a person. */
+private enum class EntryMode(val label: String) { EXPENSE("Spending"), INCOME("Income"), LOAN("Lent / debt") }
+
+/**
+ * Add a transaction (id == null) or edit / delete an existing one. [presetPersonId] opens a new
+ * entry as a lent / debt entry for that person.
+ */
 @Composable
-fun TxnEditScreen(id: Long?, presetDate: LocalDate? = null, onBack: () -> Unit) {
+fun TxnEditScreen(id: Long?, presetDate: LocalDate? = null, presetPersonId: Long? = null, onBack: () -> Unit) {
     val vm = appViewModel { TxnEditViewModel(it, id) }
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     if (!loaded) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    TxnForm(vm, vm.original, presetDate, onBack)
+    TxnForm(vm, vm.original, presetDate, presetPersonId.takeIf { vm.original == null }, onBack)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?, onBack: () -> Unit) {
+private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?, presetPersonId: Long?, onBack: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val people by vm.people.collectAsStateWithLifecycle()
+    val loans by vm.loans.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.showSnackbar(it)
+            vm.messageShown()
+        }
+    }
 
     // Only the first value is used (initial value of the saved fields below): compute it once.
     val startDt = remember {
@@ -87,7 +117,18 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
             ?: LocalDateTime.now().withSecond(0).withNano(0).let { now -> presetDate?.let { now.with(it) } ?: now }
     }
 
-    var type by rememberSaveable { mutableStateOf(original?.type ?: TxType.EXPENSE) }
+    var mode by rememberSaveable {
+        mutableStateOf(
+            when {
+                original?.loan != null || presetPersonId != null -> EntryMode.LOAN
+                original?.type == TxType.INCOME -> EntryMode.INCOME
+                else -> EntryMode.EXPENSE
+            },
+        )
+    }
+    var loanKind by rememberSaveable { mutableStateOf(original?.loan ?: LoanKind.LEND) }
+    var personId by rememberSaveable { mutableStateOf(original?.personId ?: presetPersonId) }
+    var addingPerson by rememberSaveable { mutableStateOf(false) }
     var amountText by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
     var categoryId by rememberSaveable { mutableStateOf(original?.categoryId) }
     var note by rememberSaveable { mutableStateOf(original?.note ?: "") }
@@ -99,9 +140,16 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     val amount = parseAmount(amountText)?.takeIf { it > 0 }
+    val isLoan = mode == EntryMode.LOAN
+    val type = when (mode) {
+        EntryMode.EXPENSE -> TxType.EXPENSE
+        EntryMode.INCOME -> TxType.INCOME
+        EntryMode.LOAN -> loanKind.type
+    }
     val typeCategories = categories.filter { it.type == type }
     val categoryValid = typeCategories.any { it.id == categoryId }
-    val canSave = amount != null && categoryValid
+    val person = people.firstOrNull { it.id == personId }
+    val canSave = amount != null && if (isLoan) person != null else categoryValid
 
     fun save() {
         val a = amount ?: return
@@ -110,14 +158,17 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
             amount = a,
             type = type,
             timestamp = LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli(),
-            categoryId = categoryId,
+            categoryId = if (isLoan) null else categoryId,
             note = note.trim().ifEmpty { null },
-            excluded = excluded,
+            excluded = !isLoan && excluded,
+            loan = if (isLoan) loanKind else null,
+            personId = if (isLoan) person?.id else null,
         )
         vm.save(txn, onBack)
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             BackTopBar(if (original == null) "Add transaction" else "Edit transaction", onBack) {
                 if (original != null) {
@@ -134,7 +185,15 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TxTypeSelector(type, onChange = { type = it })
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                EntryMode.entries.forEachIndexed { i, m ->
+                    SegmentedButton(
+                        selected = mode == m,
+                        onClick = { mode = m },
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = EntryMode.entries.size),
+                    ) { Text(m.label, maxLines = 1) }
+                }
+            }
 
             OutlinedTextField(
                 value = amountText,
@@ -153,15 +212,27 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Text("Category", style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                typeCategories.forEach { c ->
-                    FilterChip(
-                        selected = c.id == categoryId,
-                        onClick = { categoryId = c.id },
-                        label = { Text(if (c.archived) "${c.name} (archived)" else c.name) },
-                        leadingIcon = { ColorDot(c.color, size = 10.dp) },
-                    )
+            if (isLoan) {
+                LoanFields(
+                    kind = loanKind,
+                    onKind = { loanKind = it },
+                    people = people,
+                    person = person,
+                    onPerson = { personId = it },
+                    onAddPerson = { addingPerson = true },
+                    status = person?.let { p -> loans?.of(p.id)?.statusText() },
+                )
+            } else {
+                Text("Category", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    typeCategories.forEach { c ->
+                        FilterChip(
+                            selected = c.id == categoryId,
+                            onClick = { categoryId = c.id },
+                            label = { Text(if (c.archived) "${c.name} (archived)" else c.name) },
+                            leadingIcon = { ColorDot(c.color, size = 10.dp) },
+                        )
+                    }
                 }
             }
 
@@ -177,27 +248,46 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // The whole row (text included) toggles the box.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(value = excluded, role = Role.Checkbox, onValueChange = { excluded = it }),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = excluded, onCheckedChange = null)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Transfer between my own accounts")
-                    Text("Not counted in balance or totals", style = MaterialTheme.typography.bodySmall)
+            // The whole row (text included) toggles the box. Lent / debt entries always count.
+            if (!isLoan) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(value = excluded, role = Role.Checkbox, onValueChange = { excluded = it }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = excluded, onCheckedChange = null)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Transfer between my own accounts")
+                        Text("Not counted in balance or totals", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
 
             Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text("Save") }
-            if (amount != null && !categoryValid) {
-                Text("Pick a category", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (amount != null && !canSave) {
+                Text(
+                    if (isLoan) "Pick a person" else "Pick a category",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
+    }
+
+    if (addingPerson) {
+        PersonDialog(
+            original = null,
+            onDismiss = { addingPerson = false },
+            onSave = { name, lent, debt ->
+                vm.addPerson(name, lent, debt) { id ->
+                    personId = id
+                    addingPerson = false
+                }
+            },
+        )
     }
 
     if (showDate) DatePickerPopup(date, onDismiss = { showDate = false }) { date = it }
@@ -211,5 +301,45 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
             onDismiss = { confirmDelete = false },
             onConfirm = { vm.delete(onBack) },
         )
+    }
+}
+
+/** Kind of lent / debt entry and its person. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoanFields(
+    kind: LoanKind,
+    onKind: (LoanKind) -> Unit,
+    people: List<Person>,
+    person: Person?,
+    onPerson: (Long) -> Unit,
+    onAddPerson: () -> Unit,
+    /** What [person] owes / is owed now; null = no person picked. */
+    status: String?,
+) {
+    Text("What happened", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LoanKind.entries.forEach { k ->
+            FilterChip(selected = k == kind, onClick = { onKind(k) }, label = { Text(k.choiceLabel) })
+        }
+    }
+    Text("Person", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        people.forEach { p ->
+            FilterChip(
+                selected = p.id == person?.id,
+                onClick = { onPerson(p.id) },
+                label = { Text(if (p.archived) "${p.name} (archived)" else p.name) },
+            )
+        }
+        AssistChip(
+            onClick = onAddPerson,
+            label = { Text("New person") },
+            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        )
+    }
+    if (person != null) {
+        if (status != null) Text("${person.name}: $status", style = MaterialTheme.typography.bodyMedium)
+        Text(kind.effect(person.name), style = MaterialTheme.typography.bodySmall)
     }
 }

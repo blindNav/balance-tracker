@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.data.BalanceStart
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.startMillis
 import app.balancetracker.data.stats.DaySummary
@@ -32,10 +33,11 @@ class DayViewModel(
     private val stats: StatsRepository,
     balanceStart: Flow<BalanceStart>,
     categoriesById: Flow<Map<Long, Category>>,
+    peopleById: Flow<Map<Long, Person>>,
     initialEpochDay: Long,
 ) : ViewModel() {
     constructor(c: AppContainer, initialEpochDay: Long) :
-        this(c.stats, c.settingsStore.balanceStart, c.categoriesById, initialEpochDay)
+        this(c.stats, c.settingsStore.balanceStart, c.categoriesById, c.peopleById, initialEpochDay)
 
     private val _date = MutableStateFlow(LocalDate.ofEpochDay(initialEpochDay))
     val date: StateFlow<LocalDate> = _date.asStateFlow()
@@ -63,4 +65,6 @@ class DayViewModel(
         .stateIn(viewModelScope, whileSubscribed, DayState(false, null, emptyList(), null))
 
     val categories: StateFlow<Map<Long, Category>> = categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    val people: StateFlow<Map<Long, Person>> = peopleById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 }

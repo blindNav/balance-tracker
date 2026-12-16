@@ -44,6 +44,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
     val result by vm.result.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val catMap by vm.categoriesById.collectAsStateWithLifecycle()
+    val people by vm.peopleById.collectAsStateWithLifecycle()
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -54,7 +55,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
             OutlinedTextField(
                 value = f.text,
                 onValueChange = { text -> vm.update { it.copy(text = text.take(60)) } },
-                placeholder = { Text("Search note, category or amount") },
+                placeholder = { Text("Search note, category, person or amount") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (f.text.isNotEmpty()) {
@@ -77,20 +78,28 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                 val types = listOf(null to "All", TxType.EXPENSE to "Spending", TxType.INCOME to "Income")
                 items(types) { (t, label) ->
                     FilterChip(
-                        selected = f.type == t,
+                        selected = f.type == t && !f.loans,
                         onClick = {
                             vm.update { cur ->
                                 // a category of the other type would match nothing: clear it
                                 val keepCat = cur.categoryId?.let(catMap::get)?.takeIf { t == null || it.type == t }?.id
-                                cur.copy(type = t, categoryId = keepCat)
+                                cur.copy(type = t, loans = false, categoryId = keepCat)
                             }
                         },
                         label = { Text(label) },
                     )
                 }
+                item {
+                    // lent / debt entries have no category
+                    FilterChip(
+                        selected = f.loans,
+                        onClick = { vm.update { it.copy(type = null, loans = true, categoryId = null) } },
+                        label = { Text("Lent / debt") },
+                    )
+                }
             }
         }
-        item {
+        if (!f.loans) item {
             val shown = categories.filter { f.type == null || it.type == f.type }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { FilterChip(selected = f.categoryId == null, onClick = { vm.update { it.copy(categoryId = null) } }, label = { Text("Any category") }) }
@@ -128,7 +137,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         }
         if (r.items.isEmpty()) item { Text("No matching transactions.") }
         items(r.items, key = { it.id }) { t ->
-            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) })
+            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get))
             HorizontalDivider()
         }
     }

@@ -1,6 +1,8 @@
 package app.balancetracker.data.export
 
 import app.balancetracker.data.SeedCategories
+import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.stats.BalanceCalculator
@@ -35,11 +37,11 @@ class ExcelExportTest {
         tx("2026-01-10", 123, cat = 3), // before start date
     )
 
-    private fun export(): Map<String, String> {
+    private fun export(rows: List<Txn> = txns, people: List<Person> = emptyList()): Map<String, String> {
         val calc = BalanceCalculator(1_000_000, LocalDate.parse("2026-02-01"), zone)
-        val y = calc.year(2026, txns)
+        val y = calc.year(2026, rows)
         val out = ByteArrayOutputStream()
-        ExcelExport.build(2026, y, categories, txns, "VND", zone).write(out)
+        ExcelExport.build(2026, y, categories, rows, "VND", zone, people).write(out)
         val files = mutableMapOf<String, String>()
         ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
             generateSequence { z.nextEntry }.forEach { e -> files[e.name] = z.readBytes().toString(Charsets.UTF_8) }
@@ -122,9 +124,50 @@ class ExcelExportTest {
         assertTrue(tx.values.any { it.second == "no (own transfer)" })
 
         val csv = CsvExport.build(txns, categories, zone)
-        assertTrue(csv.startsWith("\uFEFFdate,time,type,category,amount,note,counted\r\n"))
-        assertTrue(csv.contains("2026-02-02,10:00,spending,Food,-50000,\"n,\"\"q\"\"\",yes\r\n"))
-        assertTrue(csv.contains("2026-02-21,10:00,spending,Food,-9999,\"n,\"\"q\"\"\",no\r\n"))
+        assertTrue(csv.startsWith("\uFEFFdate,time,type,category,amount,note,counted,person\r\n"))
+        assertTrue(csv.contains("2026-02-02,10:00,spending,Food,-50000,\"n,\"\"q\"\"\",yes,\r\n"))
+        assertTrue(csv.contains("2026-02-21,10:00,spending,Food,-9999,\"n,\"\"q\"\"\",no,\r\n"))
+    }
+
+    private val people = listOf(Person(1, "Chi"))
+
+    private fun loan(date: String, amount: Long, kind: LoanKind) =
+        tx(date, amount, kind.type, cat = null).copy(loan = kind, personId = 1)
+
+    /** Lent / debt: own column X after the running balance (W), S4 per month, G on the Summary. */
+    @Test
+    fun lent_and_debt_have_their_own_column_and_formulas_still_add_up() {
+        val rows = txns + listOf(
+            loan("2026-02-02", 500_000, LoanKind.LEND),
+            loan("2026-02-10", 2_000_000, LoanKind.BORROW),
+            loan("2026-03-01", 300_000, LoanKind.LENT_REPAID),
+        )
+        val c = cells(export(rows, people))
+        val eval = Evaluator(c)
+        c.forEach { (sheet, m) ->
+            m.forEach { (ref, fv) ->
+                val f = fv.first ?: return@forEach
+                assertEquals("$sheet!$ref = $f", fv.second.toLong(), eval.formula(sheet, f))
+            }
+        }
+        val feb = c.getValue("February")
+        assertEquals("Lent / debt", feb.getValue("X8").second)
+        assertEquals("-500000", feb.getValue("X10").second)
+        assertEquals("1500000", feb.getValue("S4").second)
+        // income / spending unchanged by the lent / debt entries
+        assertEquals("10500000", feb.getValue("G4").second)
+        assertEquals("150000", feb.getValue("J4").second)
+        assertEquals("80000", feb.getValue("V10").second) // day 2: no lent amount in daily spending
+        assertEquals((11_350_000L + 1_500_000).toString(), feb.getValue("P4").second)
+        val sum = c.getValue("Summary")
+        assertEquals(2_150_000L, sum.getValue("D23").second.toLong())
+        assertEquals(1_800_000L, sum.getValue("G23").second.toLong())
+        assertEquals(9_350_000L + 1_800_000, sum.getValue("F23").second.toLong())
+
+        val tx = c.getValue("Transactions").values.map { it.second }
+        assertTrue(tx.contains("Lent") && tx.contains("Borrowed") && tx.contains("Chi") && tx.contains("balance only"))
+        val csv = CsvExport.build(rows, categories, zone, people)
+        assertTrue(csv.contains("2026-02-02,10:00,lent,,-500000,\"n,\"\"q\"\"\",yes,Chi\r\n"))
     }
 
     @Test

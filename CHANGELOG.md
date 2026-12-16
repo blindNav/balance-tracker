@@ -3,6 +3,20 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.6.0 — 2026-12-16
+
+- **Lent & debt**: keep track of money lent to and borrowed from people. Each person can have an
+  amount owed from before you started tracking (it does not change the balance). New entries —
+  "I lent", "They paid me back", "I borrowed", "I paid back" — change the balance but are not
+  counted as income or spending (nor in budgets and category totals). Home shows total lent and
+  total debt; the Lent & debt screen lists each person, and a person's screen shows how their
+  amount adds up and every entry. History can filter lent / debt entries and finds them by name.
+- Day, Month and Year show a "Lent / debt" line when it changed the balance. The year export has a
+  "Lent / debt" column (and S4) that the balance formulas include; the CSV has a person column.
+- Database version 4 (people), backup file version 3. Older backup files still restore; app
+  versions before 0.6.0 cannot read a backup made by this one.
+- Also includes every change listed under 0.5.2 below (0.5.2 was not released on its own).
+
 ## 0.5.2 — 2026-12-14
 
 - **Month, Year and Day views are faster with a long history**: each reads only the rows of the

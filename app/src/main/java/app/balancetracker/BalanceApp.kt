@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.room.withTransaction
+import app.balancetracker.data.LoanSummary
+import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.SettingsStore
 import app.balancetracker.data.Today
@@ -12,6 +14,7 @@ import app.balancetracker.data.backup.BackupCodec
 import app.balancetracker.data.backup.BackupRepository
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.export.ExportRepository
 import app.balancetracker.data.recurring.RecurringPlanner
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -48,6 +52,7 @@ class AppContainer(private val context: Context) {
     val appVersion: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
     val backup = BackupRepository(context.applicationContext, db, settingsStore, appVersion)
     val stats = StatsRepository(db)
+    val peopleRepo = PeopleRepository(db)
     val export = ExportRepository(context.applicationContext, db, settingsStore, stats)
 
     /**
@@ -57,6 +62,14 @@ class AppContainer(private val context: Context) {
     val categories: SharedFlow<List<Category>> = db.categoryDao().observeAll()
         .shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
     val categoriesById: Flow<Map<Long, Category>> = categories.map { list -> list.associateBy { it.id } }
+
+    /** All people (archived too), shared like [categories]. */
+    val people: SharedFlow<List<Person>> = db.personDao().observeAll()
+        .shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+    val peopleById: Flow<Map<Long, Person>> = people.map { list -> list.associateBy { it.id } }
+
+    /** Every person's lent / debt balance and the totals; follows people and transactions. */
+    val loans: Flow<LoanSummary> = combine(people, db.txnDao().observeLoanTotals(), LoanSummary::of)
 
     val updateChecker = UpdateChecker(appVersion)
 

@@ -3,7 +3,10 @@ package app.balancetracker.ui.txn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
+import app.balancetracker.data.LoanSummary
+import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.selectable
 import app.balancetracker.ui.whileSubscribed
@@ -30,6 +33,27 @@ class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : Vie
     val categories: StateFlow<List<Category>> = combine(c.categories, _original) { list, o ->
         list.selectable(keepId = o?.categoryId)
     }.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** People to pick for a lent / debt entry: the active ones, plus this entry's own person when archived. */
+    val people: StateFlow<List<Person>> = combine(c.people, _original) { list, o ->
+        list.selectable(keepId = o?.personId)
+    }.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** What each person owes / is owed now, shown as a hint under the person picker. */
+    val loans: StateFlow<LoanSummary?> = c.loans.stateIn(viewModelScope, whileSubscribed, null)
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun messageShown() { _message.value = null }
+
+    /** Adds a person from the form; [onAdded] gets the new id to select. */
+    fun addPerson(name: String, initialLent: Long, initialDebt: Long, onAdded: (Long) -> Unit) = viewModelScope.launch {
+        if (name.isBlank()) return@launch
+        when (val r = c.peopleRepo.save(null, name, initialLent, initialDebt)) {
+            is PeopleRepository.SaveResult.Saved -> onAdded(r.id)
+            is PeopleRepository.SaveResult.NameTaken -> _message.value = "\"${r.name}\" already exists"
+        }
+    }
 
     /** false while loading an existing transaction; for a new one it is ready at once. */
     private val _loaded = MutableStateFlow(id == null)

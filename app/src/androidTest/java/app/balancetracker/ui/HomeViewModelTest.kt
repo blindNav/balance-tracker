@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.data.AppSettings
+import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.TxType
@@ -54,7 +55,7 @@ class HomeViewModelTest {
     fun today_this_month_and_budgets_follow_the_date() = runBlocking<Unit> {
         val dates = MutableStateFlow(dec31)
         val settings = flowOf(AppSettings(initialBalance = 1_000_000, initialBalanceEpochDay = dec31.toEpochDay()))
-        val vm = HomeViewModel(db.txnDao(), db.categoryDao().observeAll(), settings, dates)
+        val vm = HomeViewModel(db.txnDao(), db.categoryDao().observeAll(), settings, dates, flowOf(LoanSummary(emptyList())), flowOf(emptyMap()))
         try {
             // each first { } fails the test with a timeout if the value never arrives
             withTimeout(10_000) {

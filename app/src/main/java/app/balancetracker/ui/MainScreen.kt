@@ -46,7 +46,13 @@ private enum class Tab(val label: String, val title: String, val icon: ImageVect
 /** Home / Month / Year tabs with one shared top bar, bottom bar and Add button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(onOpenSettings: () -> Unit, onAdd: () -> Unit, onOpenTxn: (Long) -> Unit, onOpenDay: (LocalDate) -> Unit) {
+fun MainScreen(
+    onOpenSettings: () -> Unit,
+    onAdd: () -> Unit,
+    onOpenTxn: (Long) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
+    onOpenLoans: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val tabStates = rememberSaveableStateHolder()
     // Shared with MonthTab / YearTab (same ViewModel store), so Year → Month keeps the month.
@@ -87,7 +93,7 @@ fun MainScreen(onOpenSettings: () -> Unit, onAdd: () -> Unit, onOpenTxn: (Long) 
         // Each tab keeps its scroll position and filters while another tab is shown.
         tabStates.SaveableStateProvider(tab.name) {
             when (tab) {
-                Tab.HOME -> HomeTab(padding, onOpenTxn, onOpenDay)
+                Tab.HOME -> HomeTab(padding, onOpenTxn, onOpenDay, onOpenLoans)
                 Tab.MONTH -> MonthTab(padding, onOpenDay)
                 Tab.HISTORY -> HistoryTab(padding, onOpenTxn)
                 Tab.YEAR -> YearTab(padding, onOpenMonth = { m ->

@@ -57,18 +57,22 @@ interface CategoryDao {
 /** Spending of one category in a period. */
 data class CategoryTotal(val categoryId: Long?, val total: Long)
 
-/** Income and spending totals for a time range (excluded rows left out). */
+/** Income and spending totals for a time range (own transfers and lent / debt entries left out). */
 data class Totals(val income: Long, val expense: Long)
 
-/** A History search as a whole: how many rows match, and their totals (own transfers count as rows, not as money). */
+/** A History search as a whole: how many rows match, and their totals (own transfers and lent / debt entries count as rows, not as money). */
 data class SearchTotals(val rowCount: Int, val income: Long, val expense: Long)
 
 /** The rows a History search matches; shared by [TxnDao.search] and [TxnDao.searchTotals]. */
 private const val SEARCH_FROM_WHERE = """
-        FROM transactions t LEFT JOIN categories c ON c.id = t.categoryId
-        WHERE (:text = '' OR t.note LIKE '%' || :text || '%' ESCAPE '\' OR c.name LIKE '%' || :text || '%' ESCAPE '\')
+        FROM transactions t
+          LEFT JOIN categories c ON c.id = t.categoryId
+          LEFT JOIN people p ON p.id = t.personId
+        WHERE (:text = '' OR t.note LIKE '%' || :text || '%' ESCAPE '\' OR c.name LIKE '%' || :text || '%' ESCAPE '\'
+                 OR p.name LIKE '%' || :text || '%' ESCAPE '\')
           AND (:digits = '' OR CAST(t.amount AS TEXT) LIKE '%' || :digits || '%')
-          AND (:type IS NULL OR t.type = :type)
+          AND (:type IS NULL OR (t.type = :type AND t.loan IS NULL))
+          AND (:loans = 0 OR t.loan IS NOT NULL)
           AND (:categoryId IS NULL OR t.categoryId = :categoryId)
           AND t.timestamp >= :fromMillis AND t.timestamp < :toMillis
 """
@@ -97,7 +101,7 @@ interface TxnDao {
     fun observeRecent(limit: Int): Flow<List<Txn>>
 
     /**
-     * Income − spending of counted rows (own transfers left out) in [fromMillis, toMillis).
+     * Income − spending of counted rows (own transfers left out, lent / debt entries in) in [fromMillis, toMillis).
      * 0 when nothing matches, also when from >= to. Opening balances for StatsRepository.
      */
     @Query(
@@ -114,15 +118,17 @@ interface TxnDao {
     suspend fun getBetween(fromMillis: Long, toMillis: Long): List<Txn>
 
     /**
-     * History search. [text] matches note or category name ('' = any) and must be passed through
-     * [escapeLike]; [digits] matches the amount ('' = ignore); [type] / [categoryId] null = any.
-     * Newest first, at most [limit] rows.
+     * History search. [text] matches note, category or person name ('' = any) and must be passed
+     * through [escapeLike]; [digits] matches the amount ('' = ignore); [type] / [categoryId] null =
+     * any ([type] set = only income / spending, no lent / debt entries); [loans] = only lent / debt
+     * entries. Newest first, at most [limit] rows.
      */
     @Query("SELECT t.* $SEARCH_FROM_WHERE ORDER BY t.timestamp DESC, t.id DESC LIMIT :limit")
     fun search(
         text: String,
         digits: String,
         type: TxType?,
+        loans: Boolean,
         categoryId: Long?,
         fromMillis: Long,
         toMillis: Long,
@@ -133,8 +139,8 @@ interface TxnDao {
     @Query(
         """
         SELECT COUNT(*) AS rowCount,
-          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.type = 'INCOME' THEN t.amount ELSE 0 END), 0) AS income,
-          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS expense
+          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.loan IS NULL AND t.type = 'INCOME' THEN t.amount ELSE 0 END), 0) AS income,
+          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.loan IS NULL AND t.type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS expense
         $SEARCH_FROM_WHERE
         """,
     )
@@ -142,6 +148,7 @@ interface TxnDao {
         text: String,
         digits: String,
         type: TxType?,
+        loans: Boolean,
         categoryId: Long?,
         fromMillis: Long,
         toMillis: Long,
@@ -157,7 +164,7 @@ interface TxnDao {
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 
-    /** Net change since [fromMillis]; excluded rows (own-account transfers) are left out. */
+    /** Net change since [fromMillis]; excluded rows (own-account transfers) are left out, lent / debt entries count. */
     @Query(
         """
         SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0)
@@ -173,7 +180,7 @@ interface TxnDao {
           COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) AS income,
           COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) AS expense
         FROM transactions
-        WHERE excluded = 0 AND timestamp >= :fromMillis AND timestamp < :toMillis
+        WHERE excluded = 0 AND loan IS NULL AND timestamp >= :fromMillis AND timestamp < :toMillis
         """,
     )
     fun observeTotals(fromMillis: Long, toMillis: Long): Flow<Totals>
@@ -181,11 +188,71 @@ interface TxnDao {
     @Query(
         """
         SELECT categoryId, SUM(amount) AS total FROM transactions
-        WHERE type = 'EXPENSE' AND excluded = 0 AND timestamp >= :fromMillis AND timestamp < :toMillis
+        WHERE type = 'EXPENSE' AND excluded = 0 AND loan IS NULL AND timestamp >= :fromMillis AND timestamp < :toMillis
         GROUP BY categoryId
         """,
     )
     fun observeSpendingByCategory(fromMillis: Long, toMillis: Long): Flow<List<CategoryTotal>>
+
+    /** Lent / debt entries per person, of any date (the start date limits only the balance). */
+    @Query(
+        """
+        SELECT personId,
+          COALESCE(SUM(CASE WHEN loan = 'LEND' THEN amount ELSE 0 END), 0) AS lent,
+          COALESCE(SUM(CASE WHEN loan = 'LENT_REPAID' THEN amount ELSE 0 END), 0) AS lentRepaid,
+          COALESCE(SUM(CASE WHEN loan = 'BORROW' THEN amount ELSE 0 END), 0) AS borrowed,
+          COALESCE(SUM(CASE WHEN loan = 'DEBT_REPAID' THEN amount ELSE 0 END), 0) AS debtRepaid
+        FROM transactions
+        WHERE loan IS NOT NULL AND excluded = 0
+        GROUP BY personId
+        """,
+    )
+    fun observeLoanTotals(): Flow<List<LoanTotals>>
+
+    /** Every entry of one person, newest first. */
+    @Query("SELECT * FROM transactions WHERE personId = :personId ORDER BY timestamp DESC, id DESC")
+    fun observeByPerson(personId: Long): Flow<List<Txn>>
+}
+
+/** Sums of one person's lent / debt entries (personId null = entries whose person was deleted). */
+data class LoanTotals(
+    val personId: Long?,
+    val lent: Long,
+    val lentRepaid: Long,
+    val borrowed: Long,
+    val debtRepaid: Long,
+)
+
+@Dao
+interface PersonDao {
+    @Query("SELECT * FROM people ORDER BY archived, name COLLATE NOCASE")
+    fun observeAll(): Flow<List<Person>>
+
+    @Insert
+    suspend fun insert(p: Person): Long
+
+    @Update
+    suspend fun update(p: Person)
+
+    @Delete
+    suspend fun delete(p: Person)
+
+    @Query("SELECT COUNT(*) FROM people WHERE name = :name COLLATE NOCASE AND id != :exceptId")
+    suspend fun countSameName(name: String, exceptId: Long): Int
+
+    /** Entries that name the person. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE personId = :id")
+    suspend fun usage(id: Long): Int
+
+    @Query("SELECT * FROM people ORDER BY id")
+    suspend fun getAll(): List<Person>
+
+    /** For restore: rows keep their ids. */
+    @Insert
+    suspend fun insertAllKeepIds(items: List<Person>)
+
+    @Query("DELETE FROM people")
+    suspend fun deleteAll()
 }
 
 @Dao

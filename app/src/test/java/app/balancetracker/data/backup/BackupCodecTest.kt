@@ -1,6 +1,8 @@
 package app.balancetracker.data.backup
 
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
@@ -91,7 +93,7 @@ class BackupCodecTest {
     fun rejects_other_files() {
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode("""{"hello":1}""") }
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode("not json") }
-        val newer = BackupCodec.encode(data).replace("\"version\": 2", "\"version\": 99")
+        val newer = BackupCodec.encode(data).replace("\"version\": ${BackupCodec.VERSION}", "\"version\": 99")
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode(newer) }
     }
 
@@ -104,5 +106,42 @@ class BackupCodecTest {
         for (bad in listOf(ok.copy(amount = 0), ok.copy(amount = -5), ok.copy(startMonth = 0), ok.copy(startMonth = 99_999))) {
             assertThrows(BackupFormatException::class.java) { BackupCodec.decode(withRecurring(bad)) }
         }
+    }
+
+    private val withLoans = data.copy(
+        people = listOf(Person(7, "Chi", initialLent = 100_000), Person(8, "Bình", initialDebt = 5_000, archived = true)),
+        transactions = data.transactions + listOf(
+            Txn(20, 500_000, TxType.EXPENSE, 1_765_000_001_000, null, loan = LoanKind.LEND, personId = 7),
+            Txn(21, 900_000, TxType.INCOME, 1_765_000_002_000, null, note = "short", loan = LoanKind.BORROW, personId = 8),
+        ),
+    )
+
+    @Test
+    fun people_and_lent_debt_entries_round_trip() {
+        assertEquals(withLoans, BackupCodec.decode(BackupCodec.encode(withLoans)))
+    }
+
+    @Test
+    fun reads_version_2_files_without_people() {
+        // what 0.5 wrote: no people, no loan fields
+        val o = JSONObject(BackupCodec.encode(data))
+        o.put("version", 2)
+        o.remove("people")
+        val txns = o.getJSONArray("transactions")
+        for (i in 0 until txns.length()) txns.getJSONObject(i).apply { remove("loan"); remove("personId") }
+        val d = BackupCodec.decode(o.toString())
+        assertEquals(data.transactions, d.transactions)
+        assertEquals(emptyList<Person>(), d.people)
+    }
+
+    @Test
+    fun missing_person_becomes_unknown_and_a_wrong_type_is_rejected() {
+        val noPerson = BackupCodec.decode(BackupCodec.encode(withLoans.copy(people = withLoans.people.filter { it.id != 7L })))
+        assertNull(noPerson.transactions.first { it.id == 20L }.personId)
+        assertEquals(LoanKind.LEND, noPerson.transactions.first { it.id == 20L }.loan)
+
+        // "I lent" must lower the balance: stored as income it would raise it
+        val bad = withLoans.copy(transactions = withLoans.transactions.map { if (it.id == 20L) it.copy(type = TxType.INCOME) else it })
+        assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(bad)) }
     }
 }

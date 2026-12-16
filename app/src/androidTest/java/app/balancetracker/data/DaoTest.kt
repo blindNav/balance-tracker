@@ -5,6 +5,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.LoanTotals
+import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.SearchTotals
 import app.balancetracker.data.db.TxType
@@ -46,12 +49,25 @@ class DaoTest {
     @After
     fun tearDown() = db.close()
 
-    private fun search(text: String = "", digits: String = "", type: TxType? = null, cat: Long? = null) = runBlocking {
-        db.txnDao().search(escapeLike(text), digits, type, cat, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
+    private fun search(text: String = "", digits: String = "", type: TxType? = null, cat: Long? = null, loans: Boolean = false) = runBlocking {
+        db.txnDao().search(escapeLike(text), digits, type, loans, cat, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
     }
 
-    private fun totals(text: String = "", type: TxType? = null) = runBlocking {
-        db.txnDao().searchTotals(escapeLike(text), "", type, null, Long.MIN_VALUE, Long.MAX_VALUE).first()
+    private fun totals(text: String = "", type: TxType? = null, loans: Boolean = false) = runBlocking {
+        db.txnDao().searchTotals(escapeLike(text), "", type, loans, null, Long.MIN_VALUE, Long.MAX_VALUE).first()
+    }
+
+    /** People Chi (2) and Bình (5); lent Chi 500k, Chi paid back 200k; borrowed 1M from Bình, paid back 300k. */
+    private fun addLoans() = runBlocking {
+        db.personDao().insertAllKeepIds(listOf(Person(2, "Chi", initialLent = 50_000), Person(5, "Bình", initialDebt = 7_000)))
+        db.txnDao().insertAll(
+            listOf(
+                Txn(10, 500_000, TxType.EXPENSE, 1_500, null, loan = LoanKind.LEND, personId = 2),
+                Txn(11, 200_000, TxType.INCOME, 2_500, null, loan = LoanKind.LENT_REPAID, personId = 2),
+                Txn(12, 1_000_000, TxType.INCOME, 3_500, null, loan = LoanKind.BORROW, personId = 5),
+                Txn(13, 300_000, TxType.EXPENSE, 4_500, null, loan = LoanKind.DEBT_REPAID, personId = 5),
+            ),
+        )
     }
 
     @Test
@@ -92,7 +108,7 @@ class DaoTest {
     fun search_totals_cover_every_match_not_only_the_listed_rows() {
         // the list stops at the limit ...
         val listed = runBlocking {
-            db.txnDao().search("", "", TxType.EXPENSE, null, Long.MIN_VALUE, Long.MAX_VALUE, 2).first().map { it.id }
+            db.txnDao().search("", "", TxType.EXPENSE, false, null, Long.MIN_VALUE, Long.MAX_VALUE, 2).first().map { it.id }
         }
         assertEquals(listOf(4L, 3L), listed)
         // ... the totals do not. The 145.000 own transfer is a row, but not money.
@@ -131,5 +147,55 @@ class DaoTest {
         assertEquals(listOf(2L, 3L), dao.getBetween(2_000, 4_000).map { it.id })
         assertEquals(listOf(4L), dao.getBetween(4_000, 5_000).map { it.id })
         assertEquals(emptyList<Long>(), dao.getBetween(5_000, 1_000).map { it.id })
+    }
+
+    @Test
+    fun loans_move_the_balance_but_not_income_or_spending() = runBlocking {
+        addLoans()
+        val dao = db.txnDao()
+        // balance: 9.925.000 before + (-500k + 200k + 1M - 300k)
+        assertEquals(9_925_000L + 400_000L, dao.netBetween(0, 10_000))
+        assertEquals(9_925_000L + 400_000L, dao.observeNetSince(0).first())
+        // income / spending and budgets ignore them
+        assertEquals(10_000_000L to 75_000L, dao.observeTotals(0, 10_000).first().let { it.income to it.expense })
+        assertEquals(mapOf(3L to 45_000L, 4L to 30_000L), dao.observeSpendingByCategory(0, 10_000).first().associate { it.categoryId to it.total })
+    }
+
+    @Test
+    fun loan_totals_per_person() = runBlocking {
+        addLoans()
+        val totals = db.txnDao().observeLoanTotals().first().sortedBy { it.personId }
+        assertEquals(
+            listOf(LoanTotals(2, lent = 500_000, lentRepaid = 200_000, borrowed = 0, debtRepaid = 0), LoanTotals(5, 0, 0, 1_000_000, 300_000)),
+            totals,
+        )
+        val summary = LoanSummary.of(db.personDao().getAll(), totals)
+        assertEquals(50_000L + 300_000L, summary.totalLent)
+        assertEquals(7_000L + 700_000L, summary.totalDebt)
+        assertEquals(listOf(11L, 10L), db.txnDao().observeByPerson(2).first().map { it.id })
+        assertEquals(2, db.personDao().usage(5))
+        assertEquals(1, db.personDao().countSameName("CHI", exceptId = 0))
+    }
+
+    @Test
+    fun search_finds_loans_by_person_and_keeps_them_out_of_type_filters() {
+        addLoans()
+        assertEquals(listOf(11L, 10L), search("chi"))
+        assertEquals(listOf(13L, 12L, 11L, 10L), search(loans = true))
+        assertEquals(listOf(4L, 3L, 2L), search(type = TxType.EXPENSE)) // no lent / debt entries
+        // rows, but not income or spending
+        assertEquals(SearchTotals(rowCount = 4, income = 0, expense = 0), totals(loans = true))
+        assertEquals(SearchTotals(rowCount = 8, income = 10_000_000, expense = 75_000), totals())
+    }
+
+    @Test
+    fun deleting_a_person_keeps_their_entries() = runBlocking {
+        addLoans()
+        db.personDao().delete(db.personDao().getAll().first { it.id == 2L })
+        assertEquals(listOf(null, null), db.txnDao().getAll().filter { it.id in 10L..11L }.map { it.personId })
+        // still counted, as "unknown person"
+        val summary = LoanSummary.of(db.personDao().getAll(), db.txnDao().observeLoanTotals().first())
+        assertEquals(300_000L, summary.totalLent)
+        assertEquals(null, summary.people.last().person)
     }
 }
