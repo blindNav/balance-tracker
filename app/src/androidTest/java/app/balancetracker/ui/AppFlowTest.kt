@@ -184,6 +184,51 @@ class AppFlowTest {
         rule.onNodeWithText("Main account").assertExists()
     }
 
+    /**
+     * Settings → Bank loans: add a loan paid into the account (balance up, not income), record the
+     * first payment from the schedule: principal lowers the balance and the debt, interest is spending.
+     */
+    @Test
+    fun add_a_bank_loan_and_record_a_payment() = logScreenOnFailure {
+        setUpWithOneFoodTransaction() // 4.955.000 ₫
+        rule.onNodeWithContentDescription("Settings").performClick()
+        click("Bank loans →")
+        waitFor("No loans yet.")
+        rule.onNodeWithContentDescription("Add loan").performClick()
+        waitFor("New loan")
+        field("Name").performTextInput("Car loan")
+        field("Amount borrowed").performTextInput("12000000")
+        field("Months").performTextInput("12")
+        field("Interest % a year").performTextInput("12")
+        click("Interest by actual days") // off: 12 % / 12 = 1 % a month, whatever the month's length
+        // decreasing balance: 1.000.000 principal + 120.000 interest first
+        waitFor("1.120.000 ₫")
+        click("Save")
+
+        waitFor("Record payment")
+        waitFor("12.000.000 ₫") // still owed
+        click("Record payment")
+        waitFor("Filled in from the schedule", substring = true)
+        waitFor("Total: 1.120.000 ₫")
+        click("Save")
+        waitFor("11.000.000 ₫") // still owed after the principal
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("i1") // the payments list is below the cards
+        waitFor("Paid")
+
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor("This month") // Home
+        // 4.955.000 + 12.000.000 received − 1.000.000 principal − 120.000 interest
+        waitFor("15.835.000 ₫")
+        waitFor("165.000 ₫") // today's spending: 45.000 food + 120.000 interest
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("bankloans")
+        waitFor("Next: Car loan", substring = true)
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("recent")
+        waitFor("Principal · payment 1")
+        waitFor("Interest · payment 1")
+    }
+
     /** Settings → Language → Tiếng Việt: the open screens switch at once, and stay switched. */
     @Test
     fun switch_to_vietnamese() = logScreenOnFailure {

@@ -105,7 +105,9 @@ fun List<Category>.selectable(keepId: Long?): List<Category> = filter { !it.arch
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("timestamp"), Index("categoryId"), Index("personId"), Index("accountId"), Index("toAccountId")],
+    indices = [
+        Index("timestamp"), Index("categoryId"), Index("personId"), Index("accountId"), Index("toAccountId"), Index("bankLoanId"),
+    ],
     foreignKeys = [
         ForeignKey(
             entity = Category::class,
@@ -144,6 +146,12 @@ data class Txn(
     @ColumnInfo(defaultValue = "1") val accountId: Long = MAIN_ACCOUNT_ID,
     /** Set for a transfer: the account the money goes to. A transfer is [excluded] and has no category, loan or person. */
     val toAccountId: Long? = null,
+    /** The bank loan this row belongs to (money received, principal, interest or a fee); null for other rows. */
+    val bankLoanId: Long? = null,
+    /** Which part of the bank loan this row is; set together with [bankLoanId]. */
+    val loanPart: BankLoanPart? = null,
+    /** The installment of the loan's schedule this row pays (1 = first); null for money received. */
+    val installmentNo: Int? = null,
 ) {
     val isTransfer: Boolean get() = toAccountId != null
 }
@@ -199,4 +207,116 @@ data class Recurring(
     val active: Boolean = true,
     /** The account the added transactions belong to. */
     @ColumnInfo(defaultValue = "1") val accountId: Long = MAIN_ACCOUNT_ID,
+)
+
+/**
+ * How the lender works out each installment (see LoanSchedule). Interest is a yearly rate.
+ */
+enum class RepaymentMethod {
+    /** Dư nợ giảm dần, gốc đều: the same principal every month, interest on what is still owed (payments go down). */
+    EQUAL_PRINCIPAL,
+
+    /** Trả góp đều: the same payment every month; the interest part shrinks and the principal part grows. */
+    ANNUITY,
+
+    /** Lãi phẳng: interest on the amount borrowed every month, however much is repaid (finance companies). */
+    FLAT,
+
+    /** Interest every month, all the principal in the last installment. */
+    INTEREST_ONLY,
+}
+
+/** How interest for one month is counted. */
+enum class DayCount {
+    /** Days actually in the period × yearly rate / 365 (Vietnamese banks, Circular 14/2017). */
+    ACTUAL_365,
+
+    /** Yearly rate / 12 every month. */
+    MONTHLY,
+}
+
+/** Which part of a bank loan a transaction is. */
+enum class BankLoanPart {
+    /** The money paid out into an account ("I borrowed": balance up, not income). */
+    DISBURSEMENT,
+
+    /** Principal repaid ("I paid back": balance down, not spending). */
+    PRINCIPAL,
+
+    /** Interest: spending, in the loan's category. */
+    INTEREST,
+
+    /** A fee or penalty: spending, in the loan's category. */
+    FEE,
+}
+
+/**
+ * Money borrowed from a bank or finance company, repaid in monthly installments. The schedule is
+ * worked out from these terms, the [BankLoanRate]s and the rows recorded so far (never stored).
+ * Its rows are transactions with [Txn.bankLoanId]: principal moves the balance like a lent / debt
+ * entry, interest and fees are spending in [categoryId].
+ */
+@Entity(
+    tableName = "bank_loans",
+    indices = [Index(value = ["name"], unique = true), Index("categoryId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = Category::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+)
+data class BankLoan(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Bank or finance company; may be blank. */
+    val lender: String = "",
+    /** Amount borrowed (VND). */
+    val principal: Long,
+    /** The day the money was paid out; interest of the first installment runs from it. */
+    val startEpochDay: Long,
+    /** Number of monthly installments. */
+    val termMonths: Int,
+    val method: RepaymentMethod,
+    val dayCount: DayCount = DayCount.ACTUAL_365,
+    /** Due date of installment 1; the next ones fall on the same day of each month (or the month's last day). */
+    val firstDueEpochDay: Long,
+    /**
+     * For a loan taken before it was added to the app: principal still owed on [openingEpochDay].
+     * Installments due before that day count as paid before tracking. null = tracked from the start.
+     */
+    val openingPrincipal: Long? = null,
+    val openingEpochDay: Long? = null,
+    /** The account payments are made from (and the money went into). */
+    @ColumnInfo(defaultValue = "1") val accountId: Long = MAIN_ACCOUNT_ID,
+    /** Spending category of interest and fees; null = none (or it was deleted). */
+    val categoryId: Long? = null,
+    /** Repaid or moved elsewhere: kept for history, left off Home. */
+    val closed: Boolean = false,
+    val note: String? = null,
+)
+
+/**
+ * The yearly rate from [fromEpochDay] on, until the loan's next rate (a fixed or promotional rate,
+ * then a floating one). [annualRateBp] is in basis points: 10.5 % = 1050.
+ */
+@Entity(
+    tableName = "bank_loan_rates",
+    indices = [Index("loanId")],
+    foreignKeys = [
+        ForeignKey(
+            entity = BankLoan::class,
+            parentColumns = ["id"],
+            childColumns = ["loanId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class BankLoanRate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val loanId: Long,
+    val fromEpochDay: Long,
+    val annualRateBp: Int,
 )

@@ -1,11 +1,16 @@
 package app.balancetracker.data.backup
 
 import app.balancetracker.data.db.Account
+import app.balancetracker.data.db.BankLoan
+import app.balancetracker.data.db.BankLoanPart
+import app.balancetracker.data.db.BankLoanRate
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.DayCount
 import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.RepaymentMethod
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.recurring.monthIndex
@@ -27,6 +32,9 @@ data class BackupData(
     val people: List<Person> = emptyList(),
     /** Empty in files from before accounts (version 3 and older): restore then adds the main account. */
     val accounts: List<Account> = emptyList(),
+    /** Empty in files from before bank loans (version 4 and older). */
+    val bankLoans: List<BankLoan> = emptyList(),
+    val bankLoanRates: List<BankLoanRate> = emptyList(),
 )
 
 /** [message] is a technical detail (English); screens show [reason] in the app language. */
@@ -39,16 +47,20 @@ class BackupFormatException(val reason: Reason, message: String, cause: Throwabl
  * v1 (app 0.3–0.4): settings, categories, transactions. v2 (app 0.5): + category budgets, repeating transactions.
  * v3 (app 0.6): + people, lent / debt entries (transaction "loan" + "personId").
  * v4 (app 0.8): + accounts, transaction / repeating "accountId", transfers ("toAccountId").
+ * v5 (app 0.9): + bank loans and their rates, transaction "bankLoanId" / "loanPart" / "installmentNo".
  */
 object BackupCodec {
     const val FORMAT = "balance-tracker-backup"
-    const val VERSION = 4
+    const val VERSION = 5
 
     /**
      * Every database table the file stores. Auto backup watches these for changes, so a new table
      * must be added here (BackupCodecTest compares this list with the Room schema).
      */
-    val TABLES: List<String> = listOf("categories", "transactions", "recurring", "people", "accounts")
+    val TABLES: List<String> = listOf("categories", "transactions", "recurring", "people", "accounts", "bank_loans", "bank_loan_rates")
+
+    /** Longest loan term accepted (50 years). */
+    const val MAX_TERM_MONTHS = 600
 
     /** Repeating entries may start from January 2000 to December 2100 (as [monthIndex] values). */
     private val RECURRING_START_MONTHS = YearMonth.of(2000, 1).monthIndex()..YearMonth.of(2100, 12).monthIndex()
@@ -97,6 +109,9 @@ object BackupCodec {
                             .put("personId", t.personId ?: JSONObject.NULL)
                             .put("accountId", t.accountId)
                             .put("toAccountId", t.toAccountId ?: JSONObject.NULL)
+                            .put("bankLoanId", t.bankLoanId ?: JSONObject.NULL)
+                            .put("loanPart", t.loanPart?.name ?: JSONObject.NULL)
+                            .put("installmentNo", t.installmentNo ?: JSONObject.NULL)
                     },
                 ),
             )
@@ -141,6 +156,41 @@ object BackupCodec {
                             .put("initialBalance", a.initialBalance)
                             .put("sortOrder", a.sortOrder)
                             .put("archived", a.archived)
+                    },
+                ),
+            )
+            .put(
+                "bankLoans",
+                JSONArray(
+                    d.bankLoans.map { l ->
+                        JSONObject()
+                            .put("id", l.id)
+                            .put("name", l.name)
+                            .put("lender", l.lender)
+                            .put("principal", l.principal)
+                            .put("startEpochDay", l.startEpochDay)
+                            .put("termMonths", l.termMonths)
+                            .put("method", l.method.name)
+                            .put("dayCount", l.dayCount.name)
+                            .put("firstDueEpochDay", l.firstDueEpochDay)
+                            .put("openingPrincipal", l.openingPrincipal ?: JSONObject.NULL)
+                            .put("openingEpochDay", l.openingEpochDay ?: JSONObject.NULL)
+                            .put("accountId", l.accountId)
+                            .put("categoryId", l.categoryId ?: JSONObject.NULL)
+                            .put("closed", l.closed)
+                            .put("note", l.note ?: JSONObject.NULL)
+                    },
+                ),
+            )
+            .put(
+                "bankLoanRates",
+                JSONArray(
+                    d.bankLoanRates.map { r ->
+                        JSONObject()
+                            .put("id", r.id)
+                            .put("loanId", r.loanId)
+                            .put("fromEpochDay", r.fromEpochDay)
+                            .put("annualRateBp", r.annualRateBp)
                     },
                 ),
             )
@@ -193,6 +243,46 @@ object BackupCodec {
         // Entries of an account missing from the file (or of a file without accounts) go to the main account.
         val accountIds = accounts.map { it.id }.toSet()
         fun accountOf(o: JSONObject, key: String): Long? = o.optLongOrNull(key)?.let { if (it in accountIds) it else MAIN_ACCOUNT_ID }
+        val bankLoans = root.optJSONArray("bankLoans")?.objects()?.map { o ->
+            val id = o.getLong("id")
+            fun damaged(what: String): Nothing = throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "$what of bank loan $id")
+            val name = o.getString("name").trim()
+            if (name.isEmpty()) damaged("Blank name")
+            val principal = o.getLong("principal")
+            if (principal <= 0) damaged("Bad amount $principal")
+            val term = o.getInt("termMonths")
+            // a damaged term would make a schedule of thousands of installments
+            if (term !in 1..MAX_TERM_MONTHS) damaged("Bad term $term")
+            val opening = o.optLongOrNull("openingPrincipal")
+            val openingDay = o.optLongOrNull("openingEpochDay")
+            if ((opening == null) != (openingDay == null) || (opening != null && opening < 0)) damaged("Bad amount still owed")
+            BankLoan(
+                id = id,
+                name = name,
+                lender = o.optString("lender", ""),
+                principal = principal,
+                startEpochDay = o.getLong("startEpochDay"),
+                termMonths = term,
+                method = RepaymentMethod.valueOf(o.getString("method")),
+                dayCount = DayCount.valueOf(o.optString("dayCount", DayCount.ACTUAL_365.name)),
+                firstDueEpochDay = o.getLong("firstDueEpochDay"),
+                openingPrincipal = opening,
+                openingEpochDay = openingDay,
+                accountId = accountOf(o, "accountId") ?: MAIN_ACCOUNT_ID,
+                categoryId = o.optLongOrNull("categoryId")?.takeIf { it in categoryIds },
+                closed = o.optBoolean("closed", false),
+                note = o.optStringOrNull("note"),
+            )
+        } ?: emptyList()
+        val bankLoanIds = bankLoans.map { it.id }.toSet()
+        val bankLoanRates = root.optJSONArray("bankLoanRates")?.objects()?.map { o ->
+            val loanId = o.getLong("loanId")
+            val bp = o.getInt("annualRateBp")
+            if (loanId !in bankLoanIds || bp !in 0..10_000) {
+                throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad rate $bp of bank loan $loanId")
+            }
+            BankLoanRate(id = o.getLong("id"), loanId = loanId, fromEpochDay = o.getLong("fromEpochDay"), annualRateBp = bp)
+        } ?: emptyList()
         val transactions = root.getJSONArray("transactions").objects().map { o ->
             val id = o.optLong("id")
             val amount = o.getLong("amount")
@@ -204,6 +294,19 @@ object BackupCodec {
             val toAccountId = accountOf(o, "toAccountId")
             // a transfer only moves money between accounts: never a lent / debt entry
             if (toAccountId != null && loan != null) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Transfer with $loan in transaction $id")
+            // a row of a bank loan missing from the file stays, without the loan
+            val bankLoanId = o.optLongOrNull("bankLoanId")?.takeIf { it in bankLoanIds }
+            val loanPart = if (bankLoanId == null) null else o.optStringOrNull("loanPart")?.let(BankLoanPart::valueOf)
+            if (bankLoanId != null) {
+                // the part decides how the row moves the balance: it must match the row
+                val fits = toAccountId == null && when (loanPart) {
+                    BankLoanPart.DISBURSEMENT -> loan == LoanKind.BORROW
+                    BankLoanPart.PRINCIPAL -> loan == LoanKind.DEBT_REPAID
+                    BankLoanPart.INTEREST, BankLoanPart.FEE -> loan == null && type == TxType.EXPENSE
+                    null -> false
+                }
+                if (!fits) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad bank loan part $loanPart in transaction $id")
+            }
             Txn(
                 id = o.getLong("id"),
                 amount = amount,
@@ -218,6 +321,9 @@ object BackupCodec {
                 personId = o.optLongOrNull("personId")?.takeIf { it in personIds },
                 accountId = accountOf(o, "accountId") ?: MAIN_ACCOUNT_ID,
                 toAccountId = toAccountId,
+                bankLoanId = bankLoanId,
+                loanPart = loanPart,
+                installmentNo = if (bankLoanId == null || loanPart == BankLoanPart.DISBURSEMENT) null else o.optIntOrNull("installmentNo"),
             ).let { t ->
                 // a transfer is never counted in the totals and has no category
                 if (toAccountId != null) t.copy(excluded = true, categoryId = null, personId = null) else t
@@ -256,6 +362,8 @@ object BackupCodec {
             recurring = recurring,
             people = people,
             accounts = accounts,
+            bankLoans = bankLoans,
+            bankLoanRates = bankLoanRates,
         )
     } catch (e: JSONException) {
         throw BackupFormatException(BackupFormatException.Reason.DAMAGED, e.message ?: "bad JSON", e)
@@ -267,6 +375,9 @@ object BackupCodec {
 
     /** null when [key] is missing or null. */
     private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key)) null else getLong(key)
+
+    /** null when [key] is missing or null. */
+    private fun JSONObject.optIntOrNull(key: String): Int? = if (isNull(key)) null else getInt(key)
 
     /** null when [key] is missing or null. */
     private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) null else getString(key)

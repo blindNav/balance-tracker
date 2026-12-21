@@ -53,6 +53,8 @@ class BackupRepository(
                 recurring = db.recurringDao().getAll(),
                 people = db.personDao().getAll(),
                 accounts = db.accountDao().getAll(),
+                bankLoans = db.bankLoanDao().getAll(),
+                bankLoanRates = db.bankLoanDao().getAllRates(),
             )
         }
     }
@@ -88,6 +90,8 @@ class BackupRepository(
             db.withTransaction {
                 db.recurringDao().deleteAll()
                 db.txnDao().deleteAll()
+                db.bankLoanDao().deleteAllRates()
+                db.bankLoanDao().deleteAll()
                 db.categoryDao().deleteAll()
                 db.personDao().deleteAll()
                 db.accountDao().deleteAll()
@@ -96,6 +100,8 @@ class BackupRepository(
                 db.accountDao().insertAllKeepIds(data.accounts)
                 // a file from before accounts has none: everything belongs to the main account
                 db.accountDao().insertIfMissing(Account(id = MAIN_ACCOUNT_ID, name = ""))
+                db.bankLoanDao().insertAllKeepIds(data.bankLoans)
+                db.bankLoanDao().insertRates(data.bankLoanRates)
                 db.txnDao().insertAll(data.transactions)
                 db.recurringDao().insertAll(data.recurring)
             }

@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.R
 import app.balancetracker.ui.accounts.displayName
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.bankloans.BankLoansHomeCard
 import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.components.MoneyLine
 import app.balancetracker.ui.components.SectionCard
@@ -48,6 +49,7 @@ fun HomeTab(
     onOpenLoans: () -> Unit,
     onOpenAccounts: () -> Unit,
     onTransfer: () -> Unit,
+    onOpenBankLoans: () -> Unit,
 ) {
     val vm = appViewModel { HomeViewModel(it) }
     val recent by vm.recent.collectAsStateWithLifecycle()
@@ -60,6 +62,8 @@ fun HomeTab(
     val people by vm.peopleById.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val accountsById by vm.accountsById.collectAsStateWithLifecycle()
+    val bankLoans by vm.openBankLoans.collectAsStateWithLifecycle()
+    val bankLoansById by vm.bankLoansById.collectAsStateWithLifecycle()
     val todayDate = rememberToday()
 
     LazyColumn(
@@ -114,12 +118,15 @@ fun HomeTab(
                 }
             }
         }
+        if (bankLoans.isNotEmpty()) {
+            item(key = "bankloans") { BankLoansHomeCard(bankLoans, todayDate, onClick = onOpenBankLoans) }
+        }
         item(key = "recent") { Text(stringResource(R.string.home_recent), style = MaterialTheme.typography.titleMedium) }
         if (recent.isEmpty()) {
             item(key = "empty") { Text(stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyMedium) }
         }
         items(recent, key = { it.id }) { txn ->
-            TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) }, person = txn.personId?.let(people::get), accounts = accountsById)
+            TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) }, person = txn.personId?.let(people::get), accounts = accountsById, bankLoans = bankLoansById)
             HorizontalDivider()
         }
     }

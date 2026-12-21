@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bank_loans_title">Vay ngân hàng</string>
+    <string name="bank_loans_intro">Tiền vay ngân hàng hoặc công ty tài chính, trả hằng tháng. Ứng dụng tính từng kỳ trả và tiền lãi theo điều khoản khoản vay. Khi trả, nhập số tiền ngân hàng thu: các kỳ sau sẽ tính theo số còn nợ. Tiền gốc không phải chi tiêu; tiền lãi và phí là chi tiêu.</string>
+    <string name="bank_loans_add">Thêm khoản vay</string>
+    <string name="bank_loans_empty">Chưa có khoản vay nào.</string>
+    <string name="bank_loans_total_owed">Tổng còn nợ</string>
+    <string name="bank_loans_owed">Còn nợ</string>
+    <string name="bank_loans_paid_off">Đã trả hết</string>
+    <string name="bank_loans_closed">Đã đóng</string>
+    <string name="bank_loans_next_named">Kỳ tới: %1$s · %2$s · %3$s</string>
+    <string name="bank_loans_next">Kỳ tới: %1$s · %2$s</string>
+    <plurals name="bank_loans_overdue">
+        <item quantity="other">%1$d kỳ quá hạn</item>
+    </plurals>
+    <string name="bank_loans_see">Vay ngân hàng →</string>
+    <string name="settings_open_bank_loans">Vay ngân hàng →</string>
+
+    <string name="bank_loan_new">Khoản vay mới</string>
+    <string name="bank_loan_edit">Sửa khoản vay</string>
+    <string name="bank_loan_name">Tên</string>
+    <string name="bank_loan_name_hint">Ví dụ: Vay mua xe</string>
+    <string name="bank_loan_lender">Ngân hàng hoặc công ty (không bắt buộc)</string>
+    <string name="bank_loan_amount">Số tiền vay</string>
+    <string name="bank_loan_start">Ngày vay %1$s</string>
+    <string name="bank_loan_first_due">Kỳ trả đầu %1$s</string>
+    <string name="bank_loan_term">Số tháng</string>
+    <string name="bank_loan_term_hint">Số kỳ trả hằng tháng</string>
+    <string name="bank_loan_rate" formatted="false">Lãi suất %/năm</string>
+    <string name="bank_loan_rate_short" formatted="false">%/năm</string>
+    <string name="bank_loan_rate_hint">Ví dụ 10,5</string>
+    <string name="bank_loan_rates_title">Lãi suất</string>
+    <string name="bank_loan_rate_from">Từ %1$s</string>
+    <string name="bank_loan_rate_add">Thêm mức lãi sau</string>
+    <string name="bank_loan_rate_remove">Bỏ mức lãi này</string>
+    <string name="bank_loan_rates_note">Vay mua nhà thường có lãi cố định (ưu đãi) trước, sau đó thả nổi (lãi cơ sở của ngân hàng + biên độ): nhập mức ước tính và sửa khi ngân hàng báo lãi mới.</string>
+    <string name="bank_loan_method">Cách trả</string>
+    <string name="method_equal_principal">Dư nợ giảm dần</string>
+    <string name="method_equal_principal_hint">Gốc trả đều mỗi tháng, lãi tính trên số còn nợ: số tiền trả giảm dần.</string>
+    <string name="method_annuity">Trả góp đều</string>
+    <string name="method_annuity_hint">Mỗi tháng trả cùng một số tiền: lãi giảm dần, gốc tăng dần.</string>
+    <string name="method_flat">Lãi phẳng</string>
+    <string name="method_flat_hint">Lãi tính trên toàn bộ số tiền vay mỗi tháng, dù đã trả bớt (công ty tài chính). Tốn hơn cùng mức lãi theo dư nợ giảm dần.</string>
+    <string name="method_interest_only">Chỉ trả lãi</string>
+    <string name="method_interest_only_hint">Hằng tháng chỉ trả lãi; trả hết gốc ở kỳ cuối.</string>
+    <string name="bank_loan_actual_days">Tính lãi theo ngày thực tế</string>
+    <string name="bank_loan_actual_days_hint">Số ngày mỗi tháng × lãi suất ÷ 365, như các ngân hàng Việt Nam. Tắt: lãi suất ÷ 12 mỗi tháng.</string>
+    <string name="bank_loan_received">Tiền vay</string>
+    <string name="received_into_account">Chuyển vào tài khoản của tôi</string>
+    <string name="received_into_account_hint">Số dư tăng thêm số tiền vay vào ngày đó (không tính là thu nhập).</string>
+    <string name="received_to_seller">Trả thẳng cho bên bán</string>
+    <string name="received_to_seller_hint">Ngân hàng trả cho bên bán (nhà, xe): chỉ theo dõi khoản nợ, số dư không đổi.</string>
+    <string name="received_already_had">Khoản vay đã có từ trước</string>
+    <string name="received_already_had_hint">Vay trước khi dùng ứng dụng: các kỳ đến hạn trước hôm nay coi như đã trả; ứng dụng bắt đầu từ số còn nợ.</string>
+    <string name="bank_loan_still_owed">Gốc còn nợ hôm nay</string>
+    <string name="bank_loan_still_owed_hint">Xem trong ứng dụng ngân hàng hoặc sao kê gần nhất</string>
+    <string name="bank_loan_account">Tài khoản dùng để trả</string>
+    <string name="bank_loan_category">Danh mục cho lãi và phí</string>
+    <string name="bank_loan_category_new">%1$s (mới)</string>
+    <string name="bank_loan_interest_category">Lãi vay</string>
+    <string name="bank_loan_note">Ghi chú</string>
+    <string name="bank_loan_preview">Ước tính</string>
+    <string name="bank_loan_preview_first">Kỳ đầu</string>
+    <string name="bank_loan_preview_next">Kỳ tới</string>
+    <string name="bank_loan_preview_last">Kỳ cuối</string>
+    <string name="bank_loan_preview_interest">Tổng tiền lãi</string>
+    <string name="bank_loan_preview_interest_left">Tiền lãi còn lại</string>
+    <string name="bank_loan_preview_payoff">Trả xong ngày</string>
+    <string name="bank_loan_fill">Nhập tên, số tiền, số tháng và lãi suất</string>
+    <string name="bank_loan_name_taken">\"%1$s\" đã có</string>
+    <string name="bank_loan_close">Đóng khoản vay</string>
+    <string name="bank_loan_reopen">Mở lại khoản vay</string>
+    <string name="bank_loan_close_hint">Khoản vay đã đóng vẫn có trong danh sách và lịch sử, nhưng không hiện ở Trang chính.</string>
+    <string name="bank_loan_delete_title">Xóa \"%1$s\"?</string>
+    <plurals name="bank_loan_delete_text">
+        <item quantity="other">Xóa khoản vay và %1$d mục của nó (các kỳ trả và tiền vay nhận được). Không thể hoàn tác.</item>
+    </plurals>
+
+    <string name="bank_loan_borrowed">Đã vay</string>
+    <string name="bank_loan_owed_when_added">Còn nợ ngày %1$s</string>
+    <string name="bank_loan_principal_paid">Gốc đã trả</string>
+    <string name="bank_loan_interest_paid">Lãi đã trả</string>
+    <string name="bank_loan_fees_paid">Phí đã trả</string>
+    <string name="bank_loan_interest_to_come">Tiền lãi còn lại</string>
+    <string name="bank_loan_rate_now">Lãi suất hiện tại</string>
+    <string name="bank_loan_rate_value">%1$s %%/năm</string>
+    <string name="bank_loan_payoff">Kỳ cuối</string>
+    <string name="bank_loan_record_payment">Ghi kỳ trả</string>
+    <string name="bank_loan_change_rate">Đổi lãi suất</string>
+    <string name="bank_loan_schedule">Các kỳ trả</string>
+    <string name="bank_loan_estimate_note">Các kỳ chưa trả là số ước tính theo điều khoản; số của ngân hàng có thể khác một chút (số ngày trong tháng, lãi thả nổi).</string>
+    <string name="bank_loan_installment">Kỳ %1$d/%2$d</string>
+    <string name="bank_loan_split">Gốc %1$s · lãi %2$s</string>
+    <string name="bank_loan_split_fee">phí %1$s</string>
+    <string name="status_paid">Đã trả</string>
+    <string name="status_before_app">Trước khi dùng app</string>
+    <string name="status_overdue">Quá hạn</string>
+    <string name="status_due_today">Đến hạn hôm nay</string>
+    <string name="status_upcoming">Sắp tới</string>
+
+    <string name="loan_pay_title">Kỳ trả · %1$s</string>
+    <string name="loan_pay_installment">Kỳ %1$d/%2$d · hạn %3$s</string>
+    <string name="loan_pay_principal">Tiền gốc</string>
+    <string name="loan_pay_interest">Tiền lãi</string>
+    <string name="loan_pay_fee">Phí hoặc phạt</string>
+    <string name="loan_pay_optional">Không bắt buộc</string>
+    <string name="loan_pay_total">Tổng: %1$s</string>
+    <string name="loan_pay_prefilled">Điền sẵn theo lịch trả: sửa lại theo số ngân hàng đã thu.</string>
+    <string name="loan_pay_effect">Tiền gốc giảm khoản nợ (không phải chi tiêu). Lãi và phí tính là chi tiêu trong \"%1$s\".</string>
+    <string name="loan_pay_effect_no_category">Tiền gốc giảm khoản nợ (không phải chi tiêu). Lãi và phí tính là chi tiêu.</string>
+    <string name="loan_pay_need_amount">Nhập ít nhất một số tiền</string>
+    <string name="loan_pay_delete_title">Xóa kỳ trả này?</string>
+    <string name="loan_pay_delete_text">Các mục của kỳ này bị xóa và kỳ trả lại hiện là chưa trả.</string>
+
+    <string name="loan_row_received">Nhận tiền vay</string>
+    <string name="loan_row_principal">Gốc · kỳ %1$d</string>
+    <string name="loan_row_interest">Lãi · kỳ %1$d</string>
+    <string name="loan_row_fee">Phí · kỳ %1$d</string>
+    <string name="loan_row_principal_extra">Trả thêm gốc</string>
+    <string name="loan_unknown">Khoản vay không rõ</string>
+</resources>

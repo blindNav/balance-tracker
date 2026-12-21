@@ -3,6 +3,28 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.9.0 — 2026-12-21
+
+- **Bank loans**: Settings → Bank loans (and a Home card once you have one). Add a loan from a bank
+  or finance company with its amount, date, number of months, first payment date and yearly rate,
+  plus later rate changes (a fixed or promotional rate, then a floating one). Four ways of paying
+  back: decreasing balance (dư nợ giảm dần), equal payments (trả góp đều), flat rate (lãi phẳng)
+  and interest only; interest by actual days ÷ 365 (as Vietnamese banks count) or rate ÷ 12.
+  The form shows the first and last payment and the total interest before you save.
+- The loan's screen shows what is still owed, principal / interest / fees paid, interest still to
+  come, the rates, and every payment (paid, overdue, upcoming). **Record payment** is filled in from
+  the schedule; enter the bank's real amounts and the later payments follow what you still owe.
+- How it counts: money paid into an account raises the balance like "I borrowed" (not income);
+  principal lowers the balance and the debt (not spending); **interest and fees are spending** in
+  the loan's category ("Loan interest", added if missing), so they show in Month / Year, budgets
+  and exports. A loan paid straight to the seller, or one you had before using the app (tracked
+  from what you still owe), does not change the balance when added.
+- A loan's rows show the loan's name and which payment they belong to in Home, Day and History;
+  History search finds them by the loan's name. Tapping one opens the payment. The Lent & debt
+  totals stay people only. Exports name the loan in the person column.
+- Database version 6 (bank loans), backup file version 5. Older backup files still restore; app
+  versions before 0.9.0 cannot read a backup made by this one.
+
 ## 0.8.0 — 2026-12-21
 
 - **Accounts**: Settings → Accounts and transfers. Add bank accounts, e-wallets, cash…, each with

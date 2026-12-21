@@ -1,11 +1,16 @@
 package app.balancetracker.data.backup
 
 import app.balancetracker.data.db.Account
+import app.balancetracker.data.db.BankLoan
+import app.balancetracker.data.db.BankLoanPart
+import app.balancetracker.data.db.BankLoanRate
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.DayCount
 import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.RepaymentMethod
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.transferTxn
@@ -204,5 +209,66 @@ class BackupCodecTest {
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(loanTransfer)) }
         val nameless = withAccounts.copy(accounts = withAccounts.accounts.map { if (it.id == 2L) it.copy(name = " ") else it })
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(nameless)) }
+    }
+
+    private val withBankLoans = withAccounts.copy(
+        bankLoans = listOf(
+            BankLoan(
+                id = 4, name = "Car", lender = "VPBank", principal = 300_000_000, startEpochDay = 20_400, termMonths = 60,
+                method = RepaymentMethod.ANNUITY, dayCount = DayCount.MONTHLY, firstDueEpochDay = 20_431, accountId = 2, categoryId = 3,
+                note = "contract 12",
+            ),
+            BankLoan(
+                id = 6, name = "Old", principal = 50_000_000, startEpochDay = 19_000, termMonths = 24, method = RepaymentMethod.FLAT,
+                firstDueEpochDay = 19_030, openingPrincipal = 10_000_000, openingEpochDay = 20_400, closed = true,
+            ),
+        ),
+        bankLoanRates = listOf(
+            BankLoanRate(1, loanId = 4, fromEpochDay = 20_400, annualRateBp = 790),
+            BankLoanRate(2, loanId = 4, fromEpochDay = 20_765, annualRateBp = 1150),
+            BankLoanRate(3, loanId = 6, fromEpochDay = 19_000, annualRateBp = 1800),
+        ),
+        transactions = withAccounts.transactions + listOf(
+            Txn(40, 300_000_000, TxType.INCOME, 1_765_000_100_000, categoryId = null, loan = LoanKind.BORROW, accountId = 2, bankLoanId = 4, loanPart = BankLoanPart.DISBURSEMENT),
+            Txn(41, 4_000_000, TxType.EXPENSE, 1_765_000_200_000, categoryId = null, loan = LoanKind.DEBT_REPAID, bankLoanId = 4, loanPart = BankLoanPart.PRINCIPAL, installmentNo = 1),
+            Txn(42, 1_975_000, TxType.EXPENSE, 1_765_000_200_000, categoryId = 3, bankLoanId = 4, loanPart = BankLoanPart.INTEREST, installmentNo = 1),
+        ),
+    )
+
+    @Test
+    fun bank_loans_rates_and_their_rows_round_trip() {
+        assertEquals(withBankLoans, BackupCodec.decode(BackupCodec.encode(withBankLoans)))
+    }
+
+    @Test
+    fun reads_version_4_files_without_bank_loans() {
+        val o = JSONObject(BackupCodec.encode(withAccounts))
+        o.put("version", 4)
+        o.remove("bankLoans")
+        o.remove("bankLoanRates")
+        val txns = o.getJSONArray("transactions")
+        for (i in 0 until txns.length()) txns.getJSONObject(i).apply { remove("bankLoanId"); remove("loanPart"); remove("installmentNo") }
+        assertEquals(withAccounts, BackupCodec.decode(o.toString()))
+    }
+
+    @Test
+    fun rows_of_a_missing_bank_loan_stay_without_it() {
+        val d = BackupCodec.decode(BackupCodec.encode(withBankLoans.copy(bankLoans = withBankLoans.bankLoans.filter { it.id != 4L }, bankLoanRates = emptyList())))
+        val interest = d.transactions.first { it.id == 42L }
+        assertEquals(Triple(null, null, null), Triple(interest.bankLoanId, interest.loanPart, interest.installmentNo))
+        assertEquals(withBankLoans.transactions.size, d.transactions.size)
+    }
+
+    @Test
+    fun rejects_damaged_bank_loans() {
+        fun bad(d: BackupData) = assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(d)) }
+        bad(withBankLoans.copy(bankLoans = withBankLoans.bankLoans.map { it.copy(termMonths = 0) }))
+        bad(withBankLoans.copy(bankLoans = withBankLoans.bankLoans.map { it.copy(principal = 0) }))
+        bad(withBankLoans.copy(bankLoans = withBankLoans.bankLoans.map { it.copy(name = " ") }))
+        bad(withBankLoans.copy(bankLoanRates = withBankLoans.bankLoanRates.map { it.copy(annualRateBp = 20_000) }))
+        // interest that would move the balance like a debt: damaged
+        bad(withBankLoans.copy(transactions = withBankLoans.transactions.map { if (it.id == 42L) it.copy(loan = LoanKind.DEBT_REPAID) else it }))
+        // principal that is not "I paid back"
+        bad(withBankLoans.copy(transactions = withBankLoans.transactions.map { if (it.id == 41L) it.copy(loan = null) else it }))
     }
 }

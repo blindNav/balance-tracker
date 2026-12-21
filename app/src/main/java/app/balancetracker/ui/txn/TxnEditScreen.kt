@@ -116,10 +116,14 @@ fun TxnEditScreen(
     presetPersonId: Long? = null,
     presetTransfer: Boolean = false,
     onBack: () -> Unit,
+    /** A bank loan's row is not edited here: opens its payment (installment number) or its loan (null). */
+    onOpenBankLoanRow: (loanId: Long, installmentNo: Int?) -> Unit = { _, _ -> },
 ) {
     val vm = appViewModel { TxnEditViewModel(it, id) }
     val loaded by vm.loaded.collectAsStateWithLifecycle()
-    if (!loaded) {
+    val bankLoanId = vm.original?.bankLoanId
+    if (!loaded || bankLoanId != null) {
+        if (bankLoanId != null) LaunchedEffect(bankLoanId) { onOpenBankLoanRow(bankLoanId, vm.original?.installmentNo) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }

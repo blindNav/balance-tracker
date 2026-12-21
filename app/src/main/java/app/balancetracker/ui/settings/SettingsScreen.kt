@@ -43,6 +43,7 @@ fun SettingsScreen(
     onOpenRecurring: () -> Unit,
     onOpenLoans: () -> Unit,
     onOpenAccounts: () -> Unit,
+    onOpenBankLoans: () -> Unit,
 ) {
     val vm = appViewModel { SettingsViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -101,6 +102,7 @@ fun SettingsScreen(
                     R.string.settings_open_categories to onOpenCategories,
                     R.string.settings_open_recurring to onOpenRecurring,
                     R.string.settings_open_loans to onOpenLoans,
+                    R.string.settings_open_bank_loans to onOpenBankLoans,
                 ).forEach { (label, action) ->
                     Text(
                         stringResource(label),

@@ -68,8 +68,9 @@ private const val SEARCH_FROM_WHERE = """
         FROM transactions t
           LEFT JOIN categories c ON c.id = t.categoryId
           LEFT JOIN people p ON p.id = t.personId
+          LEFT JOIN bank_loans b ON b.id = t.bankLoanId
         WHERE (:text = '' OR t.note LIKE '%' || :text || '%' ESCAPE '\' OR c.name LIKE '%' || :text || '%' ESCAPE '\'
-                 OR p.name LIKE '%' || :text || '%' ESCAPE '\')
+                 OR p.name LIKE '%' || :text || '%' ESCAPE '\' OR b.name LIKE '%' || :text || '%' ESCAPE '\')
           AND (:digits = '' OR CAST(t.amount AS TEXT) LIKE '%' || :digits || '%')
           AND (:type IS NULL OR (t.type = :type AND t.loan IS NULL))
           AND (:loans = 0 OR t.loan IS NOT NULL)
@@ -119,7 +120,7 @@ interface TxnDao {
     suspend fun getBetween(fromMillis: Long, toMillis: Long): List<Txn>
 
     /**
-     * History search. [text] matches note, category or person name ('' = any) and must be passed
+     * History search. [text] matches note, category, person or bank-loan name ('' = any) and must be passed
      * through [escapeLike]; [digits] matches the amount ('' = ignore); [type] / [categoryId] null =
      * any ([type] set = only income / spending, no lent / debt entries); [loans] = only lent / debt
      * entries; [accountId] null = any account (set = entries of that account, transfers to it too).
@@ -198,7 +199,7 @@ interface TxnDao {
     )
     fun observeSpendingByCategory(fromMillis: Long, toMillis: Long): Flow<List<CategoryTotal>>
 
-    /** Lent / debt entries per person, of any date (the start date limits only the balance). */
+    /** Lent / debt entries per person, of any date (the start date limits only the balance). Bank-loan rows are not a person's. */
     @Query(
         """
         SELECT personId,
@@ -207,7 +208,7 @@ interface TxnDao {
           COALESCE(SUM(CASE WHEN loan = 'BORROW' THEN amount ELSE 0 END), 0) AS borrowed,
           COALESCE(SUM(CASE WHEN loan = 'DEBT_REPAID' THEN amount ELSE 0 END), 0) AS debtRepaid
         FROM transactions
-        WHERE loan IS NOT NULL AND excluded = 0
+        WHERE loan IS NOT NULL AND excluded = 0 AND bankLoanId IS NULL
         GROUP BY personId
         """,
     )
@@ -236,6 +237,20 @@ interface TxnDao {
     /** Every entry of one person, newest first. */
     @Query("SELECT * FROM transactions WHERE personId = :personId ORDER BY timestamp DESC, id DESC")
     fun observeByPerson(personId: Long): Flow<List<Txn>>
+
+    /** Every row of every bank loan (money received, principal, interest, fees), oldest first. */
+    @Query("SELECT * FROM transactions WHERE bankLoanId IS NOT NULL ORDER BY timestamp, id")
+    fun observeBankLoanRows(): Flow<List<Txn>>
+
+    @Query("SELECT * FROM transactions WHERE bankLoanId = :loanId ORDER BY timestamp, id")
+    suspend fun bankLoanRows(loanId: Long): List<Txn>
+
+    /** The rows that pay installment [no] of a loan. */
+    @Query("DELETE FROM transactions WHERE bankLoanId = :loanId AND installmentNo = :no")
+    suspend fun deleteInstallment(loanId: Long, no: Int)
+
+    @Query("DELETE FROM transactions WHERE bankLoanId = :loanId")
+    suspend fun deleteBankLoanRows(loanId: Long)
 }
 
 /** Sums of one person's lent / debt entries (personId null = entries whose person was deleted). */
@@ -300,6 +315,57 @@ interface AccountDao {
 
     @Query("DELETE FROM accounts")
     suspend fun deleteAll()
+}
+
+@Dao
+interface BankLoanDao {
+    /** Open loans first (by start date), closed ones last. */
+    @Query("SELECT * FROM bank_loans ORDER BY closed, startEpochDay, id")
+    fun observeAll(): Flow<List<BankLoan>>
+
+    /** Every rate of every loan, by loan and date. */
+    @Query("SELECT * FROM bank_loan_rates ORDER BY loanId, fromEpochDay, id")
+    fun observeAllRates(): Flow<List<BankLoanRate>>
+
+    @Query("SELECT * FROM bank_loans WHERE id = :id")
+    suspend fun byId(id: Long): BankLoan?
+
+    @Query("SELECT * FROM bank_loan_rates WHERE loanId = :loanId ORDER BY fromEpochDay, id")
+    suspend fun ratesOf(loanId: Long): List<BankLoanRate>
+
+    @Insert
+    suspend fun insert(l: BankLoan): Long
+
+    @Update
+    suspend fun update(l: BankLoan)
+
+    @Delete
+    suspend fun delete(l: BankLoan)
+
+    @Query("SELECT COUNT(*) FROM bank_loans WHERE name = :name COLLATE NOCASE AND id != :exceptId")
+    suspend fun countSameName(name: String, exceptId: Long): Int
+
+    @Insert
+    suspend fun insertRates(items: List<BankLoanRate>)
+
+    @Query("DELETE FROM bank_loan_rates WHERE loanId = :loanId")
+    suspend fun deleteRatesOf(loanId: Long)
+
+    @Query("SELECT * FROM bank_loans ORDER BY id")
+    suspend fun getAll(): List<BankLoan>
+
+    @Query("SELECT * FROM bank_loan_rates ORDER BY id")
+    suspend fun getAllRates(): List<BankLoanRate>
+
+    /** For restore: rows keep their ids. */
+    @Insert
+    suspend fun insertAllKeepIds(items: List<BankLoan>)
+
+    @Query("DELETE FROM bank_loans")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM bank_loan_rates")
+    suspend fun deleteAllRates()
 }
 
 @Dao

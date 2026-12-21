@@ -54,6 +54,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
     val people by vm.peopleById.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val accountMap by vm.accountsById.collectAsStateWithLifecycle()
+    val bankLoans by vm.bankLoansById.collectAsStateWithLifecycle()
 
     LazyColumn(
         // results stay above the keyboard while typing a search
@@ -173,7 +174,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         }
         if (r.items.isEmpty()) item { Text(stringResource(R.string.history_empty)) }
         items(r.items, key = { it.id }) { t ->
-            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get), accounts = accountMap)
+            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get), accounts = accountMap, bankLoans = bankLoans)
             HorizontalDivider()
         }
     }

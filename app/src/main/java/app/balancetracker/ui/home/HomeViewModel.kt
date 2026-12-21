@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.data.AccountBalance
 import app.balancetracker.data.BalanceStart
+import app.balancetracker.data.LoanState
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.db.Account
+import app.balancetracker.data.db.BankLoan
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Totals
@@ -39,10 +41,21 @@ class HomeViewModel(
     people: Flow<Map<Long, Person>>,
     accountBalances: Flow<List<AccountBalance>> = flowOf(emptyList()),
     accountMap: Flow<Map<Long, Account>> = flowOf(emptyMap()),
+    bankLoanStates: Flow<List<LoanState>> = flowOf(emptyList()),
+    bankLoanMap: Flow<Map<Long, BankLoan>> = flowOf(emptyMap()),
 ) : ViewModel() {
     constructor(c: AppContainer) : this(
         c.db.txnDao(), c.categories, c.balanceStart, c.today.date, c.loans, c.peopleById, c.accountBalances, c.accountsById,
+        c.bankLoanStates, c.bankLoansById,
     )
+
+    /** Bank loans not closed, with their schedules (the Home card shows when there is one). */
+    val openBankLoans: StateFlow<List<LoanState>> = bankLoanStates
+        .map { list -> list.filter { !it.loan.closed } }
+        .stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** Every bank loan by id: a loan's rows show its name. */
+    val bankLoansById: StateFlow<Map<Long, BankLoan>> = bankLoanMap.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     /** Total lent / total debt; null while loading. */
     val loans: StateFlow<LoanSummary?> = loans.stateIn(viewModelScope, whileSubscribed, null)

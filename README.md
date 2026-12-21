@@ -9,7 +9,7 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.8.0)
+## Features (v0.9.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
@@ -25,6 +25,11 @@ Full design: [PLAN.md](PLAN.md).
 - **Lent & debt** (Home card, Settings): people you lend to / borrow from, each with what they
   owed before tracking (not in the balance). Entries "I lent", "They paid me back", "I borrowed",
   "I paid back" change the balance but not income / spending; Home shows total lent and total debt.
+- **Bank loans** (Settings, and a Home card): loans from a bank or finance company with their rates
+  (fixed, then floating), four repayment methods (decreasing balance, equal payments, flat rate,
+  interest only) and interest by actual days or rate ÷ 12. Shows what is still owed, interest paid
+  and still to come, and every payment (paid / overdue / upcoming); "Record payment" is filled in
+  from the schedule. Principal is not spending; interest and fees are, in the loan's category.
 - **Language** (Settings): phone language (default), English or Tiếng Việt. Screens, the reminder
   and the exports follow it. On Android 13+ also in the phone's Settings → Apps → Balance Tracker → Language.
 - **Categories and budgets** (Settings): add, rename, color, reorder, archive; monthly budget per
@@ -119,10 +124,11 @@ end (`--keep` leaves it running).
   Gradle daemon (no separate Kotlin daemon).
 
 Tests: `MigrationTest` (every shipped database version updates without losing data), `DaoTest` (search,
-search totals, budgets, category use, period sums, lent / debt totals, account balances and transfers), `StatsRepositoryTest` (one period's opening sum and
+search totals, budgets, category use, period sums, lent / debt totals, account balances and transfers, bank-loan rows), `StatsRepositoryTest` (one period's opening sum and
 rows, kept up to date), `ReminderDeviceTest`, `HomeViewModelTest` (Home follows the date),
 `AppFlowTest` (setup → add → budget warning → History search; edit in an archived category → delete → undo;
-repeating transaction added on return to the app; second account → transfer → spending from it).
+repeating transaction added on return to the app; second account → transfer → spending from it;
+bank loan → first payment from the schedule → balance, spending and Home card).
 
 ## Install on the phone
 
@@ -140,7 +146,8 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 | Lent / debt per person and totals (initial amounts, deleted people) | `LoanSummaryTest` |
 | Reading one period (SQL opening sum + its rows) gives exactly the old whole-history results, in several time zones | `BalanceCalculatorEquivalenceTest` |
 | Stats screens reload only when the initial balance or its date change | `BalanceStartTest` |
-| Backup file round-trips (v4), still reads v1–v3 (into the main account), rejects other files, damaged repeating entries, lent / debt entries with the wrong direction and transfers that are lent / debt entries | `BackupCodecTest` |
+| Backup file round-trips (v5), still reads v1–v4 (into the main account, without bank loans), rejects other files, damaged repeating entries, lent / debt entries with the wrong direction, transfers that are lent / debt entries and damaged bank loans | `BackupCodecTest` |
+| Bank-loan schedule: decreasing balance / equal payments / flat / interest only against worked examples, actual days with a rate change, recorded payments, loans older than the app, overdue | `LoanScheduleTest` |
 | Account balances: the main account starts from the initial balance, others from their own | `AccountBalancesTest` |
 | Auto backup: waits for the last change, reports failures, a cancelled write is not a failure | `AutoBackupTest` |
 | Settings defaults, storing, restore | `SettingsStoreTest` |

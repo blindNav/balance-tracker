@@ -68,16 +68,18 @@ app/src/main/java/app/balancetracker/
 
 ## 3. Data model
 
-Room database `balance.db`, schema version 5 (`app/schemas/`). Every schema change gets a
+Room database `balance.db`, schema version 6 (`app/schemas/`). Every schema change gets a
 `Migration`; no destructive fallback.
 
 | Table | Columns | Notes |
 |---|---|---|
 | `categories` | id, name, type, color, sortOrder, archived, monthlyBudget | unique (name, type); archived = hidden from pickers, history kept |
-| `transactions` | id, amount, type, timestamp, categoryId, note, excluded, loan, personId, accountId, toAccountId | indexes on timestamp, categoryId, personId, accountId, toAccountId; category / person delete sets NULL; `excluded` = left out of all totals; `loan` set = lent / debt entry (see below); `toAccountId` set = transfer (see below) |
+| `transactions` | id, amount, type, timestamp, categoryId, note, excluded, loan, personId, accountId, toAccountId, bankLoanId, loanPart, installmentNo | indexes on timestamp, categoryId, personId, accountId, toAccountId, bankLoanId; category / person delete sets NULL; `excluded` = left out of all totals; `loan` set = lent / debt entry (see below); `toAccountId` set = transfer (see below) |
 | `recurring` | id, amount, type, categoryId, note, dayOfMonth, startMonth, lastAddedMonth, active, accountId | months as `year * 12 + (month − 1)` |
 | `people` | id, name, initialLent, initialDebt, archived | unique name (case ignored in the app); initial amounts = owed before tracking, not in the balance |
 | `accounts` | id, name, initialBalance, sortOrder, archived | unique name (case ignored in the app); id 1 = main account (blank name = "Main account" in the app language, never archived or deleted); delete only when unused |
+| `bank_loans` | id, name, lender, principal, startEpochDay, termMonths, method, dayCount, firstDueEpochDay, openingPrincipal, openingEpochDay, accountId, categoryId, closed, note | unique name; category delete sets NULL; `openingPrincipal` set = loan older than the app (tracked from what was still owed on `openingEpochDay`) |
+| `bank_loan_rates` | id, loanId, fromEpochDay, annualRateBp | yearly rate in basis points from a date on; deleted with the loan (cascade) |
 
 Accounts: every transaction and repeating entry has an `accountId` (default 1, the main account:
 all rows from before 0.8.0). The main account's starting balance is the settings' initial balance
@@ -93,6 +95,13 @@ Lent / debt entries (`loan`): `LEND` (balance −, lent +), `LENT_REPAID` (balan
 direction, so balance sums need no change; they have no category and are left out of income,
 spending, budgets and category breakdowns. Per person: owes you = initialLent + lent − repaid;
 you owe = initialDebt + borrowed − repaid (entries of any date, also before the start date).
+
+Bank loans: the schedule is never stored. `LoanSchedule.of` works it out from the terms, the rates
+and the loan's rows (`bankLoanId`): money received (`DISBURSEMENT`, a `BORROW` row: balance +),
+principal (`PRINCIPAL`, a `DEBT_REPAID` row: balance −, not spending), interest and fees
+(`INTEREST` / `FEE`: spending in the loan's category). Recorded installments keep their amounts;
+later ones start from the principal really still owed. Bank-loan rows are left out of the
+per-person lent / debt totals.
 
 Settings (DataStore): currency, initial balance + its date, onboarding done, backup file URI,
 last backup, auto backup, auto update check, last update check, reminder on / time / only-if-empty.
@@ -137,6 +146,10 @@ Differences from Excel (intentional):
 | Day | Balance before / after, totals, by category, every transaction (own transfers too). |
 | Add / Edit | Spending / Income / Lent & debt / Transfer (with 2+ accounts), amount ("000" button), category (or kind + person, "New person"; or from / to account), account (with 2+ accounts), date + time, note, "own transfer — not counted" (one account only, or to undo an old one). Delete with undo. |
 | Accounts | Total, each account's starting balance and balance now; add, rename, archive, delete if unused; Transfer. |
+| Bank loans | Total still owed; each loan with progress and its next payment (overdue in red); Add loan. |
+| Loan form | Name, lender, amount, start date, first payment, months, method (with explanation), rates (+ later changes), interest by actual days, how the money arrived, account, interest category, note; estimate of first / last payment and total interest. Close / reopen, delete with its rows. |
+| Loan | Still owed, borrowed / principal / interest / fees paid, interest to come, rates, next payment with "Record payment", every installment (paid / overdue / upcoming / before the app). |
+| Payment | Principal, interest, fee (filled in from the schedule), date, account, note; delete. |
 | Lent & debt | Total lent / total debt, every person with what they owe / you owe; add person (name, owed before tracking). |
 | Person | Owes you / you owe with the breakdown, their entries, Add entry; edit, archive, delete if unused. |
 | Categories | Add / rename / color / budget / reorder / archive; delete if unused. |
@@ -168,6 +181,7 @@ Differences from Excel (intentional):
 | M4 | Optional daily reminder (inexact daily alarm, POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED) | Done (v0.5.0) |
 | M5 | Export XLSX in the template layout (formulas) + CSV | Done (v0.5.0) |
 | M6 | Accounts (main account = old data + initial balance), account per entry / repeating entry, transfers between accounts, History account filter; keyboard no longer covers form fields; DB migration 4→5, backup v4 | Done (v0.8.0) |
+| L1 | Bank loans: terms, 4 repayment methods, rate periods, schedule, record payment (principal + interest + fee), Home card, loan screens; DB migration 5→6, backup v5 (see LOANS_PLAN.md) | Done (v0.9.0) |
 | R1 | Review pass: stats read one period at a time, reliability fixes (auto backup, reminder, restore validation, double tap), shared UI components, saveable dialogs, tests for auto backup / update check / settings | Done (v0.5.2) |
 
 Tests: JVM unit tests (`./gradlew testDebugUnitTest`, run by CI) and device tests
@@ -182,5 +196,6 @@ Tests: JVM unit tests (`./gradlew testDebugUnitTest`, run by CI) and device test
 | 3 | Start | Fresh; user sets initial balance (+ date) in Settings / onboarding |
 | 4 | Distribution | Direct APK install (no Play Store review); GitHub Releases, fixed signing key |
 | 5 | Accounts | Optional (v0.8): one main account by default (UI unchanged); with more, each entry names its account and the balance is their sum. A transfer is one excluded row with from / to account, so no total, income or spending changes |
+| 5b | Bank loans | Separate from people's lent / debt (v0.9). Principal moves the balance like a debt entry; interest and fees are spending. The schedule is an estimate worked out each time; recorded payments use the bank's real amounts |
 | 6 | Permissions | INTERNET for the update check (GitHub only); POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED for the optional daily reminder (v0.5). Build fails if a notification listener, SMS, accessibility, other permission or network use elsewhere is added |
 | 7 | Dependency injection | Manual `AppContainer`; the app is small enough that a framework would add more than it saves |

@@ -1,6 +1,7 @@
 package app.balancetracker.data.export
 
 import app.balancetracker.data.db.Account
+import app.balancetracker.data.db.BankLoan
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
@@ -45,6 +46,8 @@ object ExcelExport {
         labels: ExportLabels = ExportLabels(),
         /** For the Transactions sheet's account column; empty = no such column. */
         accounts: List<Account> = emptyList(),
+        /** Names of bank loans: a loan's principal rows show it where a lent / debt entry shows the person. */
+        bankLoans: List<BankLoan> = emptyList(),
     ): XlsxWriter {
         val tracked = summary.months.filterNotNull()
         val countedRows = tracked.flatMap { m -> m.days.flatMap { it.transactions } }
@@ -232,6 +235,7 @@ object ExcelExport {
         // ---- Transactions
         val catNames = categories.associate { it.id to it.name }
         val personNames = people.associate { it.id to it.name }
+        val loanNames = bankLoans.associate { it.id to it.name }
         val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
         val accountNames = accounts.associate { it.id to labels.accountName(it) }
@@ -257,7 +261,7 @@ object ExcelExport {
                 }
                 else -> {
                     txSheet.set(2, row, Text(labels.loan(loan)))
-                    txSheet.set(3, row, Text(t.personId?.let(personNames::get) ?: labels.unknownPerson))
+                    txSheet.set(3, row, Text(t.bankLoanId?.let(loanNames::get) ?: t.personId?.let(personNames::get) ?: labels.unknownPerson))
                 }
             }
             // a transfer does not change the total: its amount is shown without a sign
@@ -284,7 +288,7 @@ object ExcelExport {
 
 /**
  * All transactions as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly). Lent / debt entries
- * have their kind as type, no category and the person in the person column. Every row names its
+ * have their kind as type, no category and the person (or bank loan) in the person column. Every row names its
  * account; a transfer also the account it goes to (last column). Column names and the
  * type / counted values are [labels] in lower case.
  */
@@ -296,8 +300,10 @@ object CsvExport {
         people: List<Person> = emptyList(),
         labels: ExportLabels = ExportLabels(),
         accounts: List<Account> = emptyList(),
+        bankLoans: List<BankLoan> = emptyList(),
     ): String {
         val names = categories.associate { it.id to it.name }
+        val loanNames = bankLoans.associate { it.id to it.name }
         val accountNames = accounts.associate { it.id to labels.accountName(it) }
         val personNames = people.associate { it.id to it.name }
         val dt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -325,7 +331,7 @@ object CsvExport {
                         (if (t.isTransfer) t.amount else t.signedAmount).toString(),
                         t.note ?: "",
                         if (t.excluded) labels.no else labels.yes,
-                        t.personId?.let(personNames::get) ?: "",
+                        t.bankLoanId?.let(loanNames::get) ?: t.personId?.let(personNames::get) ?: "",
                         labels.accountOrUnknown(accountNames, t.accountId),
                         t.toAccountId?.let { labels.accountOrUnknown(accountNames, it) } ?: "",
                     ).joinToString(",") { quote(it) },

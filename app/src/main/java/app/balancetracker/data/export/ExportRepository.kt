@@ -33,6 +33,7 @@ class ExportRepository(
         val wb = ExcelExport.build(
             year, calc.year(year, data), db.categoryDao().getAll(), data.rows, s.currency, zone, db.personDao().getAll(), labels,
             accounts = db.accountDao().getAll(),
+            bankLoans = db.bankLoanDao().getAll(),
         )
         open(uri).use { wb.write(it) }
         data.rows.size
@@ -41,7 +42,7 @@ class ExportRepository(
     suspend fun exportCsv(uri: Uri): Int = withContext(Dispatchers.IO) {
         val all = db.txnDao().getAll()
         val labels = exportLabels(Languages.localized(context, settings.settings.first().language))
-        val text = CsvExport.build(all, db.categoryDao().getAll(), ZoneId.systemDefault(), db.personDao().getAll(), labels, db.accountDao().getAll())
+        val text = CsvExport.build(all, db.categoryDao().getAll(), ZoneId.systemDefault(), db.personDao().getAll(), labels, db.accountDao().getAll(), db.bankLoanDao().getAll())
         open(uri).use { it.write(text.toByteArray(Charsets.UTF_8)) }
         all.size
     }

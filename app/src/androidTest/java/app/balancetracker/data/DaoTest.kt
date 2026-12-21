@@ -5,12 +5,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
+import app.balancetracker.data.db.BankLoan
+import app.balancetracker.data.db.BankLoanPart
+import app.balancetracker.data.db.BankLoanRate
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.LoanTotals
 import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.RepaymentMethod
 import app.balancetracker.data.db.SearchTotals
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
@@ -248,5 +252,36 @@ class DaoTest {
         assertEquals(3, db.accountDao().usage(2))
         assertEquals(2, db.accountDao().usage(3))
         assertEquals(1, db.accountDao().countSameName("bank", exceptId = 0))
+    }
+
+    @Test
+    fun bank_loan_rows_are_not_a_persons_debt_and_are_found_by_loan_name() = runBlocking {
+        db.personDao().insert(Person(1, "Lan"))
+        db.txnDao().insert(Txn(10, 500_000, TxType.INCOME, 5_000, null, loan = LoanKind.BORROW, personId = 1))
+        db.bankLoanDao().insert(
+            BankLoan(id = 7, name = "Car loan", principal = 300_000_000, startEpochDay = 0, termMonths = 60, method = RepaymentMethod.ANNUITY, firstDueEpochDay = 31),
+        )
+        db.bankLoanDao().insertRates(listOf(BankLoanRate(loanId = 7, fromEpochDay = 0, annualRateBp = 900)))
+        db.txnDao().insertAll(
+            listOf(
+                Txn(11, 300_000_000, TxType.INCOME, 6_000, null, loan = LoanKind.BORROW, bankLoanId = 7, loanPart = BankLoanPart.DISBURSEMENT),
+                Txn(12, 4_000_000, TxType.EXPENSE, 7_000, null, loan = LoanKind.DEBT_REPAID, bankLoanId = 7, loanPart = BankLoanPart.PRINCIPAL, installmentNo = 1),
+                Txn(13, 2_250_000, TxType.EXPENSE, 7_000, 4, bankLoanId = 7, loanPart = BankLoanPart.INTEREST, installmentNo = 1),
+            ),
+        )
+        // only Lan's entry is a person's debt
+        assertEquals(listOf(LoanTotals(1, 0, 0, 500_000, 0)), db.txnDao().observeLoanTotals().first())
+        // the balance counts all of them; interest is spending
+        assertEquals(10_000_000L - 45_000 - 30_000 + 500_000 + 300_000_000 - 4_000_000 - 2_250_000, db.txnDao().observeNetSince(Long.MIN_VALUE).first())
+        assertEquals(30_000L + 45_000 + 2_250_000, db.txnDao().observeTotals(Long.MIN_VALUE, Long.MAX_VALUE).first().expense)
+        assertEquals(listOf(13L, 12L, 11L), search("car"))
+        assertEquals(listOf(11L, 12L, 13L), db.txnDao().observeBankLoanRows().first().map { it.id })
+
+        db.txnDao().deleteInstallment(7, 1)
+        assertEquals(listOf(11L), db.txnDao().bankLoanRows(7).map { it.id })
+        // deleting a loan's rates follows the loan (cascade)
+        db.txnDao().deleteBankLoanRows(7)
+        db.bankLoanDao().delete(db.bankLoanDao().byId(7)!!)
+        assertEquals(0, db.bankLoanDao().getAllRates().size)
     }
 }

@@ -57,6 +57,7 @@ fun MainScreen(
     onOpenLoans: () -> Unit,
     onOpenAccounts: () -> Unit,
     onTransfer: () -> Unit,
+    onOpenBankLoans: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val tabStates = rememberSaveableStateHolder()
@@ -100,7 +101,7 @@ fun MainScreen(
         // Each tab keeps its scroll position and filters while another tab is shown.
         tabStates.SaveableStateProvider(tab.name) {
             when (tab) {
-                Tab.HOME -> HomeTab(padding, onOpenTxn, onOpenDay, onOpenLoans, onOpenAccounts, onTransfer)
+                Tab.HOME -> HomeTab(padding, onOpenTxn, onOpenDay, onOpenLoans, onOpenAccounts, onTransfer, onOpenBankLoans)
                 Tab.MONTH -> MonthTab(padding, onOpenDay)
                 Tab.HISTORY -> HistoryTab(padding, onOpenTxn)
                 Tab.YEAR -> YearTab(padding, onOpenMonth = { m ->

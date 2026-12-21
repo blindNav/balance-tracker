@@ -15,12 +15,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - v3 (app 0.5.0): category budgets + repeating transactions ([MIGRATION_2_3]).
  * - v4 (app 0.6.0): people + lent / debt entries ([MIGRATION_3_4]).
  * - v5 (app 0.8.0): accounts, transfers between them ([MIGRATION_4_5]). Every older row belongs to the main account.
+ * - v6 (app 0.9.0): bank loans and their rates; transactions name the loan, part and installment ([MIGRATION_5_6]).
  *
  * Never use fallbackToDestructiveMigration: it would wipe the user's data on update.
  */
 @Database(
-    entities = [Category::class, Txn::class, Recurring::class, Person::class, Account::class],
-    version = 5,
+    entities = [Category::class, Txn::class, Recurring::class, Person::class, Account::class, BankLoan::class, BankLoanRate::class],
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun recurringDao(): RecurringDao
     abstract fun personDao(): PersonDao
     abstract fun accountDao(): AccountDao
+    abstract fun bankLoanDao(): BankLoanDao
 
     companion object {
         const val NAME = "balance.db"
@@ -142,5 +144,30 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/** 0.9.0: bank loans with their rates; a loan's rows are transactions with bankLoanId / loanPart / installmentNo. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `bank_loans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`lender` TEXT NOT NULL, `principal` INTEGER NOT NULL, `startEpochDay` INTEGER NOT NULL, `termMonths` INTEGER NOT NULL, " +
+                "`method` TEXT NOT NULL, `dayCount` TEXT NOT NULL, `firstDueEpochDay` INTEGER NOT NULL, `openingPrincipal` INTEGER, " +
+                "`openingEpochDay` INTEGER, `accountId` INTEGER NOT NULL DEFAULT 1, `categoryId` INTEGER, `closed` INTEGER NOT NULL, " +
+                "`note` TEXT, FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_bank_loans_name` ON `bank_loans` (`name`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_bank_loans_categoryId` ON `bank_loans` (`categoryId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `bank_loan_rates` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `loanId` INTEGER NOT NULL, " +
+                "`fromEpochDay` INTEGER NOT NULL, `annualRateBp` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`loanId`) REFERENCES `bank_loans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_bank_loan_rates_loanId` ON `bank_loan_rates` (`loanId`)")
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `bankLoanId` INTEGER")
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `loanPart` TEXT")
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `installmentNo` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_bankLoanId` ON `transactions` (`bankLoanId`)")
+    }
+}
+
 /** Every migration, oldest first (the app and MigrationTest use the same list). */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

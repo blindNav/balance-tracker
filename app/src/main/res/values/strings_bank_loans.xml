@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Bank loans (ui/bankloans): the loan list, loan form, loan screen with its schedule, the payment
+    form, the Home card and how a loan's rows look in lists.
+-->
+<resources>
+    <string name="bank_loans_title">Bank loans</string>
+    <string name="bank_loans_intro">Money borrowed from a bank or finance company, paid back every month. The app works out each payment and its interest from the loan\'s terms. When you pay, enter the bank\'s amounts: the next payments follow what you still owe. Principal is not spending; interest and fees are.</string>
+    <string name="bank_loans_add">Add loan</string>
+    <string name="bank_loans_empty">No loans yet.</string>
+    <string name="bank_loans_total_owed">Total still owed</string>
+    <string name="bank_loans_owed">Still owed</string>
+    <string name="bank_loans_paid_off">Paid off</string>
+    <string name="bank_loans_closed">Closed</string>
+    <!-- %1$s = loan name, %2$s = due date, %3$s = amount -->
+    <string name="bank_loans_next_named">Next: %1$s · %2$s · %3$s</string>
+    <!-- %1$s = due date, %2$s = amount -->
+    <string name="bank_loans_next">Next payment: %1$s · %2$s</string>
+    <plurals name="bank_loans_overdue">
+        <item quantity="one">%1$d payment overdue</item>
+        <item quantity="other">%1$d payments overdue</item>
+    </plurals>
+    <string name="bank_loans_see">Bank loans →</string>
+    <string name="settings_open_bank_loans">Bank loans →</string>
+
+    <!-- Loan form -->
+    <string name="bank_loan_new">New loan</string>
+    <string name="bank_loan_edit">Edit loan</string>
+    <string name="bank_loan_name">Name</string>
+    <string name="bank_loan_name_hint">For example: Car loan</string>
+    <string name="bank_loan_lender">Bank or company (optional)</string>
+    <string name="bank_loan_amount">Amount borrowed</string>
+    <!-- %1$s = date -->
+    <string name="bank_loan_start">Taken on %1$s</string>
+    <!-- %1$s = date -->
+    <string name="bank_loan_first_due">First payment %1$s</string>
+    <string name="bank_loan_term">Months</string>
+    <string name="bank_loan_term_hint">Number of monthly payments</string>
+    <string name="bank_loan_rate" formatted="false">Interest % a year</string>
+    <string name="bank_loan_rate_short" formatted="false">% a year</string>
+    <string name="bank_loan_rate_hint">For example 10.5</string>
+    <string name="bank_loan_rates_title">Interest rate</string>
+    <!-- %1$s = date the rate starts -->
+    <string name="bank_loan_rate_from">From %1$s</string>
+    <string name="bank_loan_rate_add">Add a rate change</string>
+    <string name="bank_loan_rate_remove">Remove this rate</string>
+    <string name="bank_loan_rates_note">A home loan often has a fixed rate first, then a floating rate (the bank\'s base rate + a margin): enter your best guess and change it when the bank tells you the new rate.</string>
+    <string name="bank_loan_method">How it is paid back</string>
+    <string name="method_equal_principal">Decreasing balance</string>
+    <string name="method_equal_principal_hint">The same principal every month, interest on what you still owe: payments go down.</string>
+    <string name="method_annuity">Equal payments</string>
+    <string name="method_annuity_hint">The same amount every month: less interest and more principal each time.</string>
+    <string name="method_flat">Flat rate</string>
+    <string name="method_flat_hint">Interest on the whole amount borrowed every month, however much is paid back (finance companies). It costs more than the same rate on a decreasing balance.</string>
+    <string name="method_interest_only">Interest only</string>
+    <string name="method_interest_only_hint">Only interest every month; all the principal in the last payment.</string>
+    <string name="bank_loan_actual_days">Interest by actual days</string>
+    <string name="bank_loan_actual_days_hint">Days in each month × rate ÷ 365, as Vietnamese banks count. Off: rate ÷ 12 every month.</string>
+    <string name="bank_loan_received">The money</string>
+    <string name="received_into_account">Paid into my account</string>
+    <string name="received_into_account_hint">Your balance goes up by the amount on that day (not counted as income).</string>
+    <string name="received_to_seller">Paid to the seller</string>
+    <string name="received_to_seller_hint">The bank paid the seller (house, car): only the debt is tracked, your balance does not change.</string>
+    <string name="received_already_had">I already had this loan</string>
+    <string name="received_already_had_hint">Taken before you used the app: payments due before today count as paid; the app starts from what you still owe.</string>
+    <string name="bank_loan_still_owed">Principal still owed today</string>
+    <string name="bank_loan_still_owed_hint">From your bank app or last statement</string>
+    <string name="bank_loan_account">Account it is paid from</string>
+    <string name="bank_loan_category">Category for interest and fees</string>
+    <!-- %1$s = category name -->
+    <string name="bank_loan_category_new">%1$s (new)</string>
+    <!-- Name of the spending category the app adds for loan interest (user data afterwards). -->
+    <string name="bank_loan_interest_category">Loan interest</string>
+    <string name="bank_loan_note">Note</string>
+    <string name="bank_loan_preview">Estimate</string>
+    <string name="bank_loan_preview_first">First payment</string>
+    <string name="bank_loan_preview_next">Next payment</string>
+    <string name="bank_loan_preview_last">Last payment</string>
+    <string name="bank_loan_preview_interest">Total interest</string>
+    <string name="bank_loan_preview_interest_left">Interest still to come</string>
+    <string name="bank_loan_preview_payoff">Paid off on</string>
+    <string name="bank_loan_fill">Fill in the name, amount, months and rate</string>
+    <!-- %1$s = loan name -->
+    <string name="bank_loan_name_taken">\"%1$s\" already exists</string>
+    <string name="bank_loan_close">Close loan</string>
+    <string name="bank_loan_reopen">Reopen loan</string>
+    <string name="bank_loan_close_hint">A closed loan stays in the list and in your history, but not on Home.</string>
+    <!-- %1$s = loan name -->
+    <string name="bank_loan_delete_title">Delete \"%1$s\"?</string>
+    <plurals name="bank_loan_delete_text">
+        <item quantity="one">Deletes the loan and its %1$d entry (payments and money received). This cannot be undone.</item>
+        <item quantity="other">Deletes the loan and its %1$d entries (payments and money received). This cannot be undone.</item>
+    </plurals>
+
+    <!-- Loan screen -->
+    <string name="bank_loan_borrowed">Borrowed</string>
+    <!-- %1$s = date the loan was added to the app -->
+    <string name="bank_loan_owed_when_added">Still owed on %1$s</string>
+    <string name="bank_loan_principal_paid">Principal paid</string>
+    <string name="bank_loan_interest_paid">Interest paid</string>
+    <string name="bank_loan_fees_paid">Fees paid</string>
+    <string name="bank_loan_interest_to_come">Interest still to come</string>
+    <string name="bank_loan_rate_now">Rate now</string>
+    <!-- %1$s = rate such as "10.5" -->
+    <string name="bank_loan_rate_value">%1$s %% a year</string>
+    <string name="bank_loan_payoff">Last payment</string>
+    <string name="bank_loan_record_payment">Record payment</string>
+    <string name="bank_loan_change_rate">Change rate</string>
+    <string name="bank_loan_schedule">Payments</string>
+    <string name="bank_loan_estimate_note">Amounts not paid yet are estimates from the loan\'s terms; the bank\'s may differ a little (days in the month, floating rate).</string>
+    <!-- %1$d = payment number, %2$d = number of payments -->
+    <string name="bank_loan_installment">Payment %1$d/%2$d</string>
+    <!-- %1$s = principal, %2$s = interest -->
+    <string name="bank_loan_split">Principal %1$s · interest %2$s</string>
+    <!-- %1$s = fee -->
+    <string name="bank_loan_split_fee">fee %1$s</string>
+    <string name="status_paid">Paid</string>
+    <string name="status_before_app">Before the app</string>
+    <string name="status_overdue">Overdue</string>
+    <string name="status_due_today">Due today</string>
+    <string name="status_upcoming">Upcoming</string>
+
+    <!-- Payment form -->
+    <!-- %1$s = loan name -->
+    <string name="loan_pay_title">Payment · %1$s</string>
+    <!-- %1$d = payment number, %2$d = number of payments, %3$s = due date -->
+    <string name="loan_pay_installment">Payment %1$d of %2$d · due %3$s</string>
+    <string name="loan_pay_principal">Principal</string>
+    <string name="loan_pay_interest">Interest</string>
+    <string name="loan_pay_fee">Fee or penalty</string>
+    <string name="loan_pay_optional">Optional</string>
+    <!-- %1$s = amount -->
+    <string name="loan_pay_total">Total: %1$s</string>
+    <string name="loan_pay_prefilled">Filled in from the schedule: change the amounts to match what the bank took.</string>
+    <!-- %1$s = category name -->
+    <string name="loan_pay_effect">Principal lowers the debt (not spending). Interest and fees count as spending in \"%1$s\".</string>
+    <string name="loan_pay_effect_no_category">Principal lowers the debt (not spending). Interest and fees count as spending.</string>
+    <string name="loan_pay_need_amount">Enter at least one amount</string>
+    <string name="loan_pay_delete_title">Delete this payment?</string>
+    <string name="loan_pay_delete_text">Its entries are removed and the payment shows as not paid again.</string>
+
+    <!-- A loan's rows in lists (Home, Day, History) -->
+    <string name="loan_row_received">Money received</string>
+    <!-- %1$d = payment number -->
+    <string name="loan_row_principal">Principal · payment %1$d</string>
+    <string name="loan_row_interest">Interest · payment %1$d</string>
+    <string name="loan_row_fee">Fee · payment %1$d</string>
+    <string name="loan_row_principal_extra">Extra principal</string>
+    <string name="loan_unknown">Unknown loan</string>
+</resources>

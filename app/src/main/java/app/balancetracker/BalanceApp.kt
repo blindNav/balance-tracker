@@ -7,7 +7,10 @@ import androidx.room.withTransaction
 import app.balancetracker.data.AccountBalance
 import app.balancetracker.data.AccountBalances
 import app.balancetracker.data.AccountsRepository
+import app.balancetracker.data.BankLoansRepository
 import app.balancetracker.data.BalanceStart
+import app.balancetracker.data.LoanSchedule
+import app.balancetracker.data.LoanState
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.SeedCategories
@@ -18,6 +21,7 @@ import app.balancetracker.data.backup.BackupCodec
 import app.balancetracker.data.backup.BackupRepository
 import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
+import app.balancetracker.data.db.BankLoan
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
@@ -56,6 +60,9 @@ import java.time.ZoneId
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppContainer(private val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Today's date for every screen; see [onForeground]. */
+    val today = Today()
     val db: AppDatabase = AppDatabase.build(context)
     val settingsStore = SettingsStore(context)
     val appVersion: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
@@ -100,13 +107,25 @@ class AppContainer(private val context: Context) {
         }
     }
 
+    val bankLoansRepo = BankLoansRepository(db)
+
+    /** All bank loans (closed ones too), open ones first; shared like [categories]. */
+    val bankLoans: SharedFlow<List<BankLoan>> = db.bankLoanDao().observeAll()
+        .shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+    val bankLoansById: Flow<Map<Long, BankLoan>> = bankLoans.map { list -> list.associateBy { it.id } }
+
+    /** Every bank loan with its schedule and what was paid; follows loans, rates, their rows and today's date. */
+    val bankLoanStates: SharedFlow<List<LoanState>> =
+        combine(bankLoans, db.bankLoanDao().observeAllRates(), db.txnDao().observeBankLoanRows(), today.date) { loans, rates, rows, day ->
+            val ratesByLoan = rates.groupBy { it.loanId }
+            val rowsByLoan = rows.groupBy { it.bankLoanId }
+            loans.map { LoanSchedule.of(it, ratesByLoan[it.id].orEmpty(), rowsByLoan[it.id].orEmpty(), day) }
+        }.shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+
     /** Every person's lent / debt balance and the totals; follows people and transactions. */
     val loans: Flow<LoanSummary> = combine(people, db.txnDao().observeLoanTotals(), LoanSummary::of)
 
     val updateChecker = UpdateChecker(appVersion)
-
-    /** Today's date for every screen; see [onForeground]. */
-    val today = Today()
 
     /** The transaction deleted last, until its "Undo" message has been shown; null = nothing to undo. */
     val lastDeleted = MutableStateFlow<Txn?>(null)

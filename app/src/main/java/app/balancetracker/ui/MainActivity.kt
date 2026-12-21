@@ -24,6 +24,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.balancetracker.appContainer
 import app.balancetracker.ui.accounts.AccountsScreen
+import app.balancetracker.ui.bankloans.BankLoanEditScreen
+import app.balancetracker.ui.bankloans.BankLoanScreen
+import app.balancetracker.ui.bankloans.BankLoansScreen
+import app.balancetracker.ui.bankloans.LoanPaymentScreen
 import app.balancetracker.ui.categories.CategoriesScreen
 import app.balancetracker.ui.day.DayScreen
 import app.balancetracker.ui.loans.LoansScreen
@@ -64,6 +68,10 @@ object Routes {
     const val PERSON = "person/{id}"
     const val TXN = "txn?id={id}&date={date}&person={person}&transfer={transfer}"
     const val DAY = "day/{date}"
+    const val BANK_LOANS = "bankloans"
+    const val BANK_LOAN = "bankloan/{id}"
+    const val BANK_LOAN_EDIT = "bankloanedit?id={id}"
+    const val LOAN_PAYMENT = "loanpayment/{loan}/{no}"
 
     /**
      * id = null → add a new transaction (on [date] if given, else now; a lent / debt entry for
@@ -75,6 +83,13 @@ object Routes {
     fun day(date: LocalDate) = "day/${date.toEpochDay()}"
 
     fun person(id: Long) = "person/$id"
+
+    fun bankLoan(id: Long) = "bankloan/$id"
+
+    /** id = null → add a new loan. */
+    fun bankLoanEdit(id: Long? = null) = "bankloanedit?id=${id ?: -1}"
+
+    fun loanPayment(loanId: Long, no: Int) = "loanpayment/$loanId/$no"
 }
 
 @Composable
@@ -110,6 +125,7 @@ private fun AppNav(startDestination: String) {
                 onOpenLoans = { entry.ifResumed { nav.navigate(Routes.LOANS) } },
                 onOpenAccounts = { entry.ifResumed { nav.navigate(Routes.ACCOUNTS) } },
                 onTransfer = { entry.ifResumed { nav.navigate(Routes.txn(transfer = true)) } },
+                onOpenBankLoans = { entry.ifResumed { nav.navigate(Routes.BANK_LOANS) } },
             )
         }
         composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.LongType })) { entry ->
@@ -139,6 +155,12 @@ private fun AppNav(startDestination: String) {
                 presetPersonId = person,
                 presetTransfer = transfer,
                 onBack = { entry.ifResumed { nav.popBackStack() } },
+                // a bank loan's row is changed with its loan: open the payment (or the loan) instead
+                onOpenBankLoanRow = { loanId, no ->
+                    nav.navigate(if (no != null) Routes.loanPayment(loanId, no) else Routes.bankLoan(loanId)) {
+                        popUpTo(Routes.TXN) { inclusive = true }
+                    }
+                },
             )
         }
         composable(Routes.SETTINGS) { entry ->
@@ -148,6 +170,7 @@ private fun AppNav(startDestination: String) {
                 onOpenRecurring = { entry.ifResumed { nav.navigate(Routes.RECURRING) } },
                 onOpenLoans = { entry.ifResumed { nav.navigate(Routes.LOANS) } },
                 onOpenAccounts = { entry.ifResumed { nav.navigate(Routes.ACCOUNTS) } },
+                onOpenBankLoans = { entry.ifResumed { nav.navigate(Routes.BANK_LOANS) } },
             )
         }
         composable(Routes.ACCOUNTS) { entry ->
@@ -168,6 +191,51 @@ private fun AppNav(startDestination: String) {
                 onBack = { entry.ifResumed { nav.popBackStack() } },
                 onOpenTxn = { entry.ifResumed { nav.navigate(Routes.txn(it)) } },
                 onAdd = { entry.ifResumed { nav.navigate(Routes.txn(person = it)) } },
+            )
+        }
+        composable(Routes.BANK_LOANS) { entry ->
+            BankLoansScreen(
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onOpen = { entry.ifResumed { nav.navigate(Routes.bankLoan(it)) } },
+                onAdd = { entry.ifResumed { nav.navigate(Routes.bankLoanEdit()) } },
+            )
+        }
+        composable(Routes.BANK_LOAN, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: -1
+            BankLoanScreen(
+                id = id,
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onEdit = { entry.ifResumed { nav.navigate(Routes.bankLoanEdit(id)) } },
+                onPay = { no -> entry.ifResumed { nav.navigate(Routes.loanPayment(id, no)) } },
+            )
+        }
+        composable(
+            Routes.BANK_LOAN_EDIT,
+            arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = -1L }),
+        ) { entry ->
+            val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
+            BankLoanEditScreen(
+                id = id,
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                // a new loan opens its screen in place of the form; an edited one goes back to it
+                onSaved = { saved ->
+                    if (id == null) {
+                        nav.navigate(Routes.bankLoan(saved)) { popUpTo(Routes.BANK_LOAN_EDIT) { inclusive = true } }
+                    } else {
+                        nav.popBackStack()
+                    }
+                },
+                onDeleted = { if (!nav.popBackStack(Routes.BANK_LOANS, inclusive = false)) nav.popBackStack(Routes.HOME, inclusive = false) },
+            )
+        }
+        composable(
+            Routes.LOAN_PAYMENT,
+            arguments = listOf(navArgument("loan") { type = NavType.LongType }, navArgument("no") { type = NavType.IntType }),
+        ) { entry ->
+            LoanPaymentScreen(
+                loanId = entry.arguments?.getLong("loan") ?: -1,
+                no = entry.arguments?.getInt("no") ?: 1,
+                onBack = { entry.ifResumed { nav.popBackStack() } },
             )
         }
         composable(Routes.CATEGORIES) { entry -> CategoriesScreen(onBack = { entry.ifResumed { nav.popBackStack() } }) }

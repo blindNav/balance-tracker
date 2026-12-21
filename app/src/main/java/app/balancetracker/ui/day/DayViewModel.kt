@@ -37,9 +37,10 @@ class DayViewModel(
     peopleById: Flow<Map<Long, Person>>,
     initialEpochDay: Long,
     accountsById: Flow<Map<Long, Account>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
+    bankLoansById: Flow<Map<Long, app.balancetracker.data.db.BankLoan>> = kotlinx.coroutines.flow.flowOf(emptyMap()),
 ) : ViewModel() {
     constructor(c: AppContainer, initialEpochDay: Long) :
-        this(c.stats, c.balanceStart, c.categoriesById, c.peopleById, initialEpochDay, c.accountsById)
+        this(c.stats, c.balanceStart, c.categoriesById, c.peopleById, initialEpochDay, c.accountsById, c.bankLoansById)
 
     private val _date = MutableStateFlow(LocalDate.ofEpochDay(initialEpochDay))
     val date: StateFlow<LocalDate> = _date.asStateFlow()
@@ -71,4 +72,7 @@ class DayViewModel(
     val people: StateFlow<Map<Long, Person>> = peopleById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     val accounts: StateFlow<Map<Long, Account>> = accountsById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    /** Bank loans by id: a loan's rows show its name. */
+    val bankLoans: StateFlow<Map<Long, app.balancetracker.data.db.BankLoan>> = bankLoansById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 }

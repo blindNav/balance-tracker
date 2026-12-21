@@ -92,6 +92,9 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 
     val accountsById: StateFlow<Map<Long, Account>> = c.accountsById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
+    /** Bank loans by id: a loan's rows show its name. */
+    val bankLoansById: StateFlow<Map<Long, app.balancetracker.data.db.BankLoan>> = c.bankLoansById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
     private fun range(p: Period, today: LocalDate): Pair<Long, Long> {
         val zone = ZoneId.systemDefault()
         fun ms(d: LocalDate) = d.startMillis(zone)

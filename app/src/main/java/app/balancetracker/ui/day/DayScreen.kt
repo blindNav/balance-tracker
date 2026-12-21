@@ -64,6 +64,7 @@ fun DayScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val people by vm.people.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val bankLoans by vm.bankLoans.collectAsStateWithLifecycle()
     var pickDate by rememberSaveable { mutableStateOf(false) }
     val today = rememberToday()
     val dayTitleFmt = rememberDateFormatter(R.string.fmt_day_title)
@@ -130,7 +131,7 @@ fun DayScreen(
             item(key = "txn-title") { Text(stringResource(R.string.day_transactions, state.all.size), style = MaterialTheme.typography.titleMedium) }
             if (state.all.isEmpty()) item(key = "empty") { Text(stringResource(R.string.day_empty)) }
             items(state.all, key = { it.id }) { t ->
-                TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get), accounts = accounts)
+                TxnRow(t, t.categoryId?.let(categories::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get), accounts = accounts, bankLoans = bankLoans)
                 HorizontalDivider()
             }
         }
