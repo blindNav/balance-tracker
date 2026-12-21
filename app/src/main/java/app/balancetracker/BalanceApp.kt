@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.room.withTransaction
+import app.balancetracker.data.AccountBalance
+import app.balancetracker.data.AccountBalances
+import app.balancetracker.data.AccountsRepository
+import app.balancetracker.data.BalanceStart
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.SeedCategories
@@ -12,12 +16,14 @@ import app.balancetracker.data.Today
 import app.balancetracker.data.backup.AutoBackup
 import app.balancetracker.data.backup.BackupCodec
 import app.balancetracker.data.backup.BackupRepository
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.export.ExportRepository
 import app.balancetracker.data.recurring.RecurringPlanner
+import app.balancetracker.data.startMillis
 import app.balancetracker.data.stats.StatsRepository
 import app.balancetracker.reminder.Reminder
 import app.balancetracker.update.UpdateChecker
@@ -25,6 +31,7 @@ import app.balancetracker.update.UpdateResult
 import app.balancetracker.update.UpdateSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +42,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
@@ -45,6 +53,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Manual dependency container — small app, no DI framework needed. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppContainer(private val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val db: AppDatabase = AppDatabase.build(context)
@@ -67,6 +76,29 @@ class AppContainer(private val context: Context) {
     val people: SharedFlow<List<Person>> = db.personDao().observeAll()
         .shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
     val peopleById: Flow<Map<Long, Person>> = people.map { list -> list.associateBy { it.id } }
+
+    val accountsRepo = AccountsRepository(db, settingsStore)
+
+    /** All accounts (archived too), active ones first in their order; shared like [categories]. */
+    val accounts: SharedFlow<List<Account>> = db.accountDao().observeAll()
+        .shareIn(appScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+    val accountsById: Flow<Map<Long, Account>> = accounts.map { list -> list.associateBy { it.id } }
+
+    /**
+     * What the balance maths starts from: the start date and the starting balance of all accounts
+     * (the main one's from the settings + the others'). Emits only when one of them changes.
+     */
+    val balanceStart: Flow<BalanceStart> =
+        combine(settingsStore.balanceStart, db.accountDao().observeInitialSum()) { s, others ->
+            s.copy(initialBalance = s.initialBalance?.plus(others))
+        }.distinctUntilChanged()
+
+    /** Every account (archived too) with its balance now; follows accounts, transactions and the settings. */
+    val accountBalances: Flow<List<AccountBalance>> = settingsStore.balanceStart.flatMapLatest { s ->
+        combine(accounts, db.txnDao().observeAccountNets(s.startMillis(ZoneId.systemDefault()))) { list, nets ->
+            AccountBalances.of(list, s.initialBalance, nets)
+        }
+    }
 
     /** Every person's lent / debt balance and the totals; follows people and transactions. */
     val loans: Flow<LoanSummary> = combine(people, db.txnDao().observeLoanTotals(), LoanSummary::of)
@@ -194,6 +226,7 @@ class AppContainer(private val context: Context) {
         appScope.launch(Dispatchers.IO) {
             val dao = db.categoryDao()
             if (dao.count() == 0) dao.insertAll(SeedCategories.all)
+            accountsRepo.ensureMain()
             // At start and at every new day (also at midnight while the app stays open).
             today.date.collect { applyRecurringNow() }
         }

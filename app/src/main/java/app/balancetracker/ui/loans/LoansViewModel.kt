@@ -7,6 +7,7 @@ import app.balancetracker.R
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.PersonBalance
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
 import app.balancetracker.ui.UiText
@@ -57,6 +58,9 @@ class PersonViewModel(c: AppContainer, val personId: Long) : PeopleEditViewModel
     val state: StateFlow<PersonState> = c.loans
         .map { s -> PersonState(loaded = true, balance = s.of(personId)) }
         .stateIn(viewModelScope, whileSubscribed, PersonState(loaded = false, balance = null))
+
+    /** Every account by id: entries name their account when there is more than one. */
+    val accountsById: StateFlow<Map<Long, Account>> = c.accountsById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     /** Their lent / debt entries, newest first. */
     val entries: StateFlow<List<Txn>> = c.db.txnDao().observeByPerson(personId).stateIn(viewModelScope, whileSubscribed, emptyList())

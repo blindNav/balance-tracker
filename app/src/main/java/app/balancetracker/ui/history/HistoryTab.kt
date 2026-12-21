@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,10 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.R
 import app.balancetracker.data.db.TxType
+import app.balancetracker.ui.accounts.displayName
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.components.TxnRow
@@ -48,9 +52,12 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val catMap by vm.categoriesById.collectAsStateWithLifecycle()
     val people by vm.peopleById.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val accountMap by vm.accountsById.collectAsStateWithLifecycle()
 
     LazyColumn(
-        Modifier.fillMaxSize(),
+        // results stay above the keyboard while typing a search
+        Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding(),
         contentPadding = tabContentPadding(padding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -58,7 +65,8 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
             OutlinedTextField(
                 value = f.text,
                 onValueChange = { text -> vm.update { it.copy(text = text.take(60)) } },
-                placeholder = { Text(stringResource(R.string.history_search_hint)) },
+                // one line: a wrapped hint would make the field twice as tall
+                placeholder = { Text(stringResource(R.string.history_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (f.text.isNotEmpty()) {
@@ -121,6 +129,25 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
                 }
             }
         }
+        // with several accounts: entries of one account (transfers from / to it too)
+        if (accounts.size > 1) item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item {
+                    FilterChip(
+                        selected = f.accountId == null,
+                        onClick = { vm.update { it.copy(accountId = null) } },
+                        label = { Text(stringResource(R.string.history_any_account)) },
+                    )
+                }
+                items(accounts, key = { it.id }) { a ->
+                    FilterChip(
+                        selected = f.accountId == a.id,
+                        onClick = { vm.update { cur -> cur.copy(accountId = if (cur.accountId == a.id) null else a.id) } },
+                        label = { Text(a.displayName) },
+                    )
+                }
+            }
+        }
         val r = result
         if (r == null) {
             item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
@@ -146,7 +173,7 @@ fun HistoryTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit) {
         }
         if (r.items.isEmpty()) item { Text(stringResource(R.string.history_empty)) }
         items(r.items, key = { it.id }) { t ->
-            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get))
+            TxnRow(t, t.categoryId?.let(catMap::get), onClick = { onOpenTxn(t.id) }, person = t.personId?.let(people::get), accounts = accountMap)
             HorizontalDivider()
         }
     }

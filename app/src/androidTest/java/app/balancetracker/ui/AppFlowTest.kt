@@ -60,6 +60,7 @@ class AppFlowTest {
         runBlocking {
             c.db.clearAllTables()
             c.db.categoryDao().insertAll(SeedCategories.all)
+            c.accountsRepo.ensureMain() // a new database starts with it
             c.settingsStore.clearAll()
         }
         c.lastDeleted.value = null
@@ -142,6 +143,45 @@ class AppFlowTest {
         click("Chi")
         waitFor("Owes you now")
         rule.onNodeWithText("Lent to Chi").assertExists()
+    }
+
+    /**
+     * A second account "Cash" with 200.000 ₫, a transfer of 300.000 ₫ to it, then spending from it:
+     * the total moves only with the spending, each account shows its own balance.
+     */
+    @Test
+    fun add_an_account_transfer_and_spend_from_it() = logScreenOnFailure {
+        setUpWithOneFoodTransaction() // 4.955.000 ₫ in the main account
+        rule.onNodeWithContentDescription("Settings").performClick()
+        click("Accounts and transfers →")
+        waitFor("Total balance")
+        rule.onNodeWithContentDescription("Add account").performClick()
+        field("Name").performTextInput("Cash")
+        field("Starting balance").performTextInput("200000")
+        rule.onAllNodes(hasText("Save") and hasClickAction() and hasAnyAncestor(isDialog())).onFirst().performClick()
+        waitFor("5.155.000 ₫") // total = 4.955.000 + 200.000
+
+        click("Transfer")
+        waitFor("New transfer")
+        field("Amount (VND)").performTextInput("300000")
+        waitFor("Moves money from Main account to Cash", substring = true) // picked by default once the accounts are loaded
+        click("Save")
+        waitFor("500.000 ₫") // Cash
+        waitFor("4.655.000 ₫") // main account
+        waitFor("5.155.000 ₫") // the total does not change
+
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor("This month") // Home
+        rule.onNodeWithContentDescription("Add transaction").performClick()
+        waitFor("Amount (VND)")
+        field("Amount (VND)").performTextInput("50000")
+        click("Food")
+        click("Cash")
+        click("Save")
+        waitFor("5.105.000 ₫") // total − 50.000
+        waitFor("450.000 ₫") // Cash
+        rule.onNodeWithText("Main account").assertExists()
     }
 
     /** Settings → Language → Tiếng Việt: the open screens switch at once, and stay switched. */

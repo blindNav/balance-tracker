@@ -57,5 +57,11 @@ fun exportLabels(ctx: Context): ExportLabels {
         balanceOnly = ctx.getString(R.string.export_balance_only),
         noOwnTransfer = ctx.getString(R.string.export_no_own_transfer),
         noBeforeStart = ctx.getString(R.string.export_no_before_start),
+        account = ctx.getString(R.string.export_account),
+        toAccount = ctx.getString(R.string.export_to_account),
+        transfer = ctx.getString(R.string.export_transfer),
+        noTransfer = ctx.getString(R.string.export_no_transfer),
+        mainAccount = ctx.getString(R.string.accounts_main_default),
+        unknownAccount = ctx.getString(R.string.accounts_unknown),
     )
 }

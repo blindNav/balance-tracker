@@ -9,7 +9,7 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.7.0)
+## Features (v0.8.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
@@ -17,6 +17,11 @@ Full design: [PLAN.md](PLAN.md).
   with each day's spending), **Year** (= Excel Summary).
 - **Day view**: balance before / after, spending by category and every transaction of any day.
 - **History** tab: search all transactions (note, category, amount), filter by period / type / category.
+- **Accounts** (Settings → Accounts and transfers): bank accounts, e-wallets, cash, each with a starting
+  balance; the balance is their sum. Old entries belong to the main account (starting balance = the
+  initial balance). With two or more: the entry form picks the account, Home shows each account's
+  balance, History filters by account, and **Transfer** moves money between accounts without counting
+  it as income or spending.
 - **Lent & debt** (Home card, Settings): people you lend to / borrow from, each with what they
   owed before tracking (not in the balance). Entries "I lent", "They paid me back", "I borrowed",
   "I paid back" change the balance but not income / spending; Home shows total lent and total debt.
@@ -37,7 +42,7 @@ Full design: [PLAN.md](PLAN.md).
 
 | What | Location on the phone |
 |---|---|
-| Transactions, categories, budgets, repeating transactions, people (lent / debt) | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
+| Transactions, categories, budgets, repeating transactions, people (lent / debt), accounts | `/data/data/app.balancetracker/databases/balance.db` (SQLite, Room) |
 | Settings (initial balance, backup file, language copy) | `/data/data/app.balancetracker/files/datastore/settings.preferences_pb` |
 
 App-private storage: other apps can't read it, Google cloud backup is off (`allowBackup=false` +
@@ -114,10 +119,10 @@ end (`--keep` leaves it running).
   Gradle daemon (no separate Kotlin daemon).
 
 Tests: `MigrationTest` (every shipped database version updates without losing data), `DaoTest` (search,
-search totals, budgets, category use, period sums, lent / debt totals), `StatsRepositoryTest` (one period's opening sum and
+search totals, budgets, category use, period sums, lent / debt totals, account balances and transfers), `StatsRepositoryTest` (one period's opening sum and
 rows, kept up to date), `ReminderDeviceTest`, `HomeViewModelTest` (Home follows the date),
 `AppFlowTest` (setup → add → budget warning → History search; edit in an archived category → delete → undo;
-repeating transaction added on return to the app).
+repeating transaction added on return to the app; second account → transfer → spending from it).
 
 ## Install on the phone
 
@@ -135,10 +140,11 @@ Installing a newer APK over the old one keeps your data (do not uninstall first)
 | Lent / debt per person and totals (initial amounts, deleted people) | `LoanSummaryTest` |
 | Reading one period (SQL opening sum + its rows) gives exactly the old whole-history results, in several time zones | `BalanceCalculatorEquivalenceTest` |
 | Stats screens reload only when the initial balance or its date change | `BalanceStartTest` |
-| Backup file round-trips (v3), still reads v1 / v2, rejects other files, damaged repeating entries and lent / debt entries with the wrong direction | `BackupCodecTest` |
+| Backup file round-trips (v4), still reads v1–v3 (into the main account), rejects other files, damaged repeating entries, lent / debt entries with the wrong direction and transfers that are lent / debt entries | `BackupCodecTest` |
+| Account balances: the main account starts from the initial balance, others from their own | `AccountBalancesTest` |
 | Auto backup: waits for the last change, reports failures, a cancelled write is not a failure | `AutoBackupTest` |
 | Settings defaults, storing, restore | `SettingsStoreTest` |
-| Excel export: every formula recomputes to its cached value (with lent / debt, with Vietnamese sheet names); CSV quoting | `ExcelExportTest` |
+| Excel export: every formula recomputes to its cached value (with lent / debt, transfers, Vietnamese sheet names); CSV quoting and account columns | `ExcelExportTest` |
 | English and Vietnamese have the same strings and placeholders; date patterns are valid | `StringResourcesTest` |
 | Repeating transactions: month-end clamp, catch-up, no duplicates | `RecurringPlannerTest` |
 | Reminder time (today / tomorrow) | `ReminderTest` |

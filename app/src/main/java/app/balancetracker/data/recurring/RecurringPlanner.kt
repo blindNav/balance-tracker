@@ -37,6 +37,7 @@ object RecurringPlanner {
                 timestamp = date.atTime(TIME).atZone(zone).toInstant().toEpochMilli(),
                 categoryId = r.categoryId,
                 note = r.note,
+                accountId = r.accountId,
             )
             lastAdded = m
         }

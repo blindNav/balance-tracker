@@ -48,4 +48,8 @@
     <string name="export_balance_only">balance only</string>
     <string name="export_no_own_transfer">no (own transfer)</string>
     <string name="export_no_before_start">no (before start date)</string>
+    <string name="export_account">Account</string>
+    <string name="export_to_account">To account</string>
+    <string name="export_transfer">Transfer</string>
+    <string name="export_no_transfer">no (transfer between accounts)</string>
 </resources>

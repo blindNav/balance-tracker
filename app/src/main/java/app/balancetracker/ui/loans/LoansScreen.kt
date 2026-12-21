@@ -119,9 +119,10 @@ fun LoanTotalsCard(
     modifier: Modifier = Modifier,
     /** How these amounts relate to the balance. */
     showNote: Boolean = true,
+    onClick: (() -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
-    SectionCard(stringResource(R.string.loans_title), modifier) {
+    SectionCard(stringResource(R.string.loans_title), modifier, onClick = onClick) {
         MoneyLine(stringResource(R.string.loans_total_lent), s.totalLent, LoanColor)
         MoneyLine(stringResource(R.string.loans_total_debt), s.totalDebt, LoanColor)
         if (showNote) {

@@ -47,6 +47,7 @@ fun PersonScreen(personId: Long, onBack: () -> Unit, onOpenTxn: (Long) -> Unit, 
     val vm = appViewModel { PersonViewModel(it, personId) }
     val state by vm.state.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val accounts by vm.accountsById.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
@@ -104,7 +105,7 @@ fun PersonScreen(personId: Long, onBack: () -> Unit, onOpenTxn: (Long) -> Unit, 
             item(key = "entries-title") { Text(stringResource(R.string.loans_entries, entries.size), style = MaterialTheme.typography.titleMedium) }
             if (entries.isEmpty()) item(key = "empty") { Text(stringResource(R.string.loans_entries_empty)) }
             items(entries, key = { it.id }) { t ->
-                TxnRow(t, category = null, onClick = { onOpenTxn(t.id) }, person = person)
+                TxnRow(t, category = null, onClick = { onOpenTxn(t.id) }, person = person, accounts = accounts)
                 HorizontalDivider()
             }
         }

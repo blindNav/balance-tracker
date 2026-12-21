@@ -18,6 +18,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class AppSettings(
     val currency: String = "VND",
+    /** Starting balance of the main account (other accounts keep theirs in the accounts table); null = not set up yet. */
     val initialBalance: Long? = null,
     /** Epoch day; transactions before this day are not counted. */
     val initialBalanceEpochDay: Long = LocalDate.now().toEpochDay(),
@@ -81,7 +82,10 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         )
     }.distinctUntilChanged()
 
-    /** Initial balance and its date; emits only when one of them changes. */
+    /**
+     * The main account's initial balance and the start date; emits only when one of them changes.
+     * The balance maths uses AppContainer.balanceStart, which adds the other accounts.
+     */
     val balanceStart: Flow<BalanceStart> = settings.balanceStart()
 
     suspend fun setInitialBalance(amount: Long, epochDay: Long) = dataStore.edit {

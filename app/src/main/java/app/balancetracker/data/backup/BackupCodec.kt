@@ -1,7 +1,9 @@
 package app.balancetracker.data.backup
 
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
@@ -23,6 +25,8 @@ data class BackupData(
     val transactions: List<Txn>,
     val recurring: List<Recurring> = emptyList(),
     val people: List<Person> = emptyList(),
+    /** Empty in files from before accounts (version 3 and older): restore then adds the main account. */
+    val accounts: List<Account> = emptyList(),
 )
 
 /** [message] is a technical detail (English); screens show [reason] in the app language. */
@@ -34,16 +38,17 @@ class BackupFormatException(val reason: Reason, message: String, cause: Throwabl
  * JSON format. Readable by people and by future app versions.
  * v1 (app 0.3–0.4): settings, categories, transactions. v2 (app 0.5): + category budgets, repeating transactions.
  * v3 (app 0.6): + people, lent / debt entries (transaction "loan" + "personId").
+ * v4 (app 0.8): + accounts, transaction / repeating "accountId", transfers ("toAccountId").
  */
 object BackupCodec {
     const val FORMAT = "balance-tracker-backup"
-    const val VERSION = 3
+    const val VERSION = 4
 
     /**
      * Every database table the file stores. Auto backup watches these for changes, so a new table
      * must be added here (BackupCodecTest compares this list with the Room schema).
      */
-    val TABLES: List<String> = listOf("categories", "transactions", "recurring", "people")
+    val TABLES: List<String> = listOf("categories", "transactions", "recurring", "people", "accounts")
 
     /** Repeating entries may start from January 2000 to December 2100 (as [monthIndex] values). */
     private val RECURRING_START_MONTHS = YearMonth.of(2000, 1).monthIndex()..YearMonth.of(2100, 12).monthIndex()
@@ -90,6 +95,8 @@ object BackupCodec {
                             .put("excluded", t.excluded)
                             .put("loan", t.loan?.name ?: JSONObject.NULL)
                             .put("personId", t.personId ?: JSONObject.NULL)
+                            .put("accountId", t.accountId)
+                            .put("toAccountId", t.toAccountId ?: JSONObject.NULL)
                     },
                 ),
             )
@@ -107,6 +114,7 @@ object BackupCodec {
                             .put("startMonth", r.startMonth)
                             .put("lastAddedMonth", r.lastAddedMonth ?: JSONObject.NULL)
                             .put("active", r.active)
+                            .put("accountId", r.accountId)
                     },
                 ),
             )
@@ -120,6 +128,19 @@ object BackupCodec {
                             .put("initialLent", p.initialLent)
                             .put("initialDebt", p.initialDebt)
                             .put("archived", p.archived)
+                    },
+                ),
+            )
+            .put(
+                "accounts",
+                JSONArray(
+                    d.accounts.map { a ->
+                        JSONObject()
+                            .put("id", a.id)
+                            .put("name", a.name)
+                            .put("initialBalance", a.initialBalance)
+                            .put("sortOrder", a.sortOrder)
+                            .put("archived", a.archived)
                     },
                 ),
             )
@@ -155,6 +176,23 @@ object BackupCodec {
             )
         } ?: emptyList()
         val personIds = people.map { it.id }.toSet()
+        val accounts = root.optJSONArray("accounts")?.objects()?.map { o ->
+            val id = o.getLong("id")
+            val name = o.getString("name").trim()
+            // only the main account goes by its default (blank) name
+            if (name.isEmpty() && id != MAIN_ACCOUNT_ID) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Blank name of account $id")
+            Account(
+                id = id,
+                name = name,
+                // the main account's starting balance is the settings' initial balance
+                initialBalance = if (id == MAIN_ACCOUNT_ID) 0 else o.optLong("initialBalance", 0).coerceAtLeast(0),
+                sortOrder = o.optInt("sortOrder", 0),
+                archived = id != MAIN_ACCOUNT_ID && o.optBoolean("archived", false),
+            )
+        } ?: emptyList()
+        // Entries of an account missing from the file (or of a file without accounts) go to the main account.
+        val accountIds = accounts.map { it.id }.toSet()
+        fun accountOf(o: JSONObject, key: String): Long? = o.optLongOrNull(key)?.let { if (it in accountIds) it else MAIN_ACCOUNT_ID }
         val transactions = root.getJSONArray("transactions").objects().map { o ->
             val id = o.optLong("id")
             val amount = o.getLong("amount")
@@ -163,6 +201,9 @@ object BackupCodec {
             val loan = o.optStringOrNull("loan")?.let(LoanKind::valueOf)
             // the type is what moves the balance: a lent / debt entry with the other one is damaged
             if (loan != null && loan.type != type) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Bad type $type for $loan in transaction $id")
+            val toAccountId = accountOf(o, "toAccountId")
+            // a transfer only moves money between accounts: never a lent / debt entry
+            if (toAccountId != null && loan != null) throw BackupFormatException(BackupFormatException.Reason.DAMAGED, "Transfer with $loan in transaction $id")
             Txn(
                 id = o.getLong("id"),
                 amount = amount,
@@ -175,7 +216,12 @@ object BackupCodec {
                 loan = loan,
                 // keep the entry even if its person is missing from the file
                 personId = o.optLongOrNull("personId")?.takeIf { it in personIds },
-            )
+                accountId = accountOf(o, "accountId") ?: MAIN_ACCOUNT_ID,
+                toAccountId = toAccountId,
+            ).let { t ->
+                // a transfer is never counted in the totals and has no category
+                if (toAccountId != null) t.copy(excluded = true, categoryId = null, personId = null) else t
+            }
         }
         val recurring = root.optJSONArray("recurring")?.objects()?.map { o ->
             val id = o.optLong("id")
@@ -196,6 +242,7 @@ object BackupCodec {
                 startMonth = startMonth,
                 lastAddedMonth = if (o.isNull("lastAddedMonth")) null else o.getInt("lastAddedMonth"),
                 active = o.optBoolean("active", true),
+                accountId = accountOf(o, "accountId") ?: MAIN_ACCOUNT_ID,
             )
         } ?: emptyList()
         BackupData(
@@ -208,6 +255,7 @@ object BackupCodec {
             transactions = transactions,
             recurring = recurring,
             people = people,
+            accounts = accounts,
         )
     } catch (e: JSONException) {
         throw BackupFormatException(BackupFormatException.Reason.DAMAGED, e.message ?: "bad JSON", e)

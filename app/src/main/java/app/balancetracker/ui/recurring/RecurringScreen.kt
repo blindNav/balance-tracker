@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,17 +49,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.R
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
+import app.balancetracker.data.db.selectable
 import app.balancetracker.data.recurring.RecurringPlanner
 import app.balancetracker.data.recurring.monthIndex
 import app.balancetracker.data.recurring.monthOf
 import app.balancetracker.data.recurring.occurrenceDate
+import app.balancetracker.ui.accounts.AccountPicker
+import app.balancetracker.ui.accounts.accountName
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.AddFab
@@ -82,6 +89,8 @@ fun RecurringScreen(onBack: () -> Unit) {
     val items by vm.items.collectAsStateWithLifecycle()
     val cats by vm.categoryMap.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val accountMap = remember(accounts) { accounts.associateBy { it.id } }
     val message by vm.message.collectAsStateWithLifecycle()
     val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
@@ -133,6 +142,7 @@ fun RecurringScreen(onBack: () -> Unit) {
                     supportingContent = {
                         Column {
                             Text(stringResource(R.string.recurring_every_month, r.dayOfMonth) + (r.note?.let { " · $it" } ?: ""))
+                            if (accounts.size > 1) Text(accountName(accountMap, r.accountId), color = MaterialTheme.colorScheme.primary)
                             Text(
                                 RecurringPlanner.nextDate(r, today)?.let { stringResource(R.string.recurring_next, formatDate(it)) }
                                     ?: stringResource(R.string.recurring_paused),
@@ -163,6 +173,7 @@ fun RecurringScreen(onBack: () -> Unit) {
             RecurringDialog(
                 draft = r,
                 categories = categories,
+                accounts = accounts,
                 onDismiss = { editingId = null },
                 onSave = { vm.save(it) { editingId = null } },
                 onDelete = { vm.delete(r) { editingId = null } },
@@ -178,6 +189,8 @@ private const val NEW_ID = 0L
 private fun RecurringDialog(
     draft: Recurring,
     categories: List<Category>,
+    /** All accounts (archived too). */
+    accounts: List<Account>,
     onDismiss: () -> Unit,
     onSave: (Recurring) -> Unit,
     onDelete: () -> Unit,
@@ -188,6 +201,8 @@ private fun RecurringDialog(
     var amountText by rememberSaveable { mutableStateOf(if (draft.amount > 0) draft.amount.toString() else "") }
     var categoryId by rememberSaveable { mutableStateOf(draft.categoryId) }
     var note by rememberSaveable { mutableStateOf(draft.note ?: "") }
+    var accountId by rememberSaveable { mutableLongStateOf(draft.accountId) }
+    val accountChoices = accounts.selectable(draft.accountId)
     // first date = day of month + start month
     var firstDate by rememberSaveable { mutableStateOf(occurrenceDate(draft, monthOf(draft.startMonth))) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
@@ -195,7 +210,8 @@ private fun RecurringDialog(
 
     val amount = parseAmount(amountText)?.takeIf { it > 0 }
     val typeCats = categories.filter { it.type == type && (!it.archived || it.id == categoryId) }
-    val valid = amount != null && typeCats.any { it.id == categoryId }
+    val valid = amount != null && typeCats.any { it.id == categoryId } &&
+        (accountId == MAIN_ACCOUNT_ID || accountChoices.any { it.id == accountId })
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -217,10 +233,14 @@ private fun RecurringDialog(
                         FilterChip(selected = c.id == categoryId, onClick = { categoryId = c.id }, label = { Text(c.name) })
                     }
                 }
+                if (accountChoices.size > 1) {
+                    AccountPicker(stringResource(R.string.txn_account), accountChoices, accountId, onSelect = { accountId = it })
+                }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(200) },
                     label = { Text(stringResource(R.string.txn_note_label)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -253,6 +273,7 @@ private fun RecurringDialog(
                         type = type,
                         categoryId = categoryId,
                         note = note.trim().ifEmpty { null },
+                        accountId = accountId,
                         dayOfMonth = firstDate.dayOfMonth,
                         startMonth = startMonth,
                         // a new schedule starts over from the first date (months before it are never added)

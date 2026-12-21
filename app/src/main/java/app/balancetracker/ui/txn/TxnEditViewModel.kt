@@ -6,6 +6,7 @@ import app.balancetracker.AppContainer
 import app.balancetracker.R
 import app.balancetracker.data.LoanSummary
 import app.balancetracker.data.PeopleRepository
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Txn
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,6 +42,19 @@ class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : Vie
     val people: StateFlow<List<Person>> = combine(c.people, _original) { list, o ->
         list.selectable(keepId = o?.personId)
     }.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** Accounts to pick from: the active ones, plus this entry's own accounts when archived. */
+    val accounts: StateFlow<List<Account>> = combine(c.accounts, _original) { list, o ->
+        list.selectable(o?.accountId, o?.toAccountId)
+    }.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** Every account by id (archived too): names of the accounts a transfer names. */
+    val accountsById: StateFlow<Map<Long, Account>> = c.accountsById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    /** Balance now of each account (id → balance), shown under the account picker. */
+    val accountBalances: StateFlow<Map<Long, Long>> = c.accountBalances
+        .map { list -> list.associate { it.account.id to it.balance } }
+        .stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     /** What each person owes / is owed now, shown as a hint under the person picker. */
     val loans: StateFlow<LoanSummary?> = c.loans.stateIn(viewModelScope, whileSubscribed, null)

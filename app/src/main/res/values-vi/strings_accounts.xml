@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Tài khoản</string>
+    <string name="accounts_add">Thêm tài khoản</string>
+    <string name="accounts_main_default">Tài khoản chính</string>
+    <string name="accounts_unknown">Tài khoản không rõ</string>
+    <string name="accounts_intro">Tài khoản ngân hàng, ví điện tử, tiền mặt… Số dư của bạn là tổng của mọi tài khoản. Khi có từ hai tài khoản trở lên, mỗi giao dịch ghi rõ dùng tài khoản nào, và Chuyển khoản chuyển tiền giữa chúng mà không tính là thu nhập hay chi tiêu.</string>
+    <string name="accounts_total">Tổng số dư</string>
+    <string name="accounts_transfer">Chuyển khoản</string>
+    <string name="accounts_see">Tài khoản →</string>
+    <string name="accounts_new">Tài khoản mới</string>
+    <string name="accounts_edit">Sửa tài khoản</string>
+    <string name="accounts_name">Tên</string>
+    <string name="accounts_opening">Số dư ban đầu</string>
+    <string name="accounts_opening_note">Số tiền trong tài khoản trước giao dịch đầu tiên ghi trong ứng dụng (ứng dụng tính từ %1$s).</string>
+    <string name="accounts_main_note">Tài khoản chính: các giao dịch từ trước khi bạn thêm tài khoản thuộc về nó. Số dư ban đầu của nó là số dư ban đầu trong Cài đặt. Không thể lưu trữ hay xóa.</string>
+    <string name="accounts_archived_hint">Đã lưu trữ — ẩn khi thêm</string>
+    <string name="accounts_delete_title">Xóa \"%1$s\"?</string>
+    <string name="accounts_delete_text">Chỉ xóa được khi không có giao dịch nào dùng nó. Không thể hoàn tác.</string>
+    <string name="accounts_name_taken">\"%1$s\" đã tồn tại</string>
+    <string name="accounts_in_use">\"%1$s\" đã có giao dịch — hãy lưu trữ thay vì xóa</string>
+    <string name="accounts_need_two">Thêm tài khoản thứ hai để chuyển tiền giữa các tài khoản.</string>
+
+    <string name="txn_account">Tài khoản</string>
+    <string name="txn_from_account">Từ</string>
+    <string name="txn_to_account">Đến</string>
+    <string name="txn_mode_transfer">Chuyển</string>
+    <string name="txn_transfer_new_title">Chuyển khoản mới</string>
+    <string name="txn_transfer_edit_title">Sửa chuyển khoản</string>
+    <string name="txn_pick_accounts">Hãy chọn hai tài khoản khác nhau</string>
+    <string name="txn_transfer_effect">Chuyển tiền từ %1$s sang %2$s. Tổng số dư, thu nhập và chi tiêu không đổi.</string>
+    <string name="txn_account_balance">Số dư hiện tại: %1$s</string>
+
+    <string name="comp_transfer_title">Chuyển khoản</string>
+    <string name="comp_transfer_accounts">%1$s → %2$s</string>
+
+    <string name="history_any_account">Mọi tài khoản</string>
+    <string name="settings_open_accounts">Tài khoản và chuyển khoản →</string>
+    <string name="settings_main_account_note">Đây là số dư ban đầu của %1$s. Các tài khoản khác có số dư ban đầu riêng (Tài khoản).</string>
+</resources>

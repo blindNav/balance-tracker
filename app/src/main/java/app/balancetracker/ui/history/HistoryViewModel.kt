@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.R
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
@@ -39,6 +40,8 @@ data class HistoryFilter(
     /** Only lent / debt entries. */
     val loans: Boolean = false,
     val categoryId: Long? = null,
+    /** Entries of one account (transfers to it too); null = any. */
+    val accountId: Long? = null,
     val period: Period = Period.ALL,
 )
 
@@ -72,8 +75,8 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
             val digits = typed.filter(Char::isDigit).takeIf { it.length >= 2 && typed.all { ch -> ch.isDigit() || ch == '.' || ch == ',' } } ?: ""
             val text = if (digits.isNotEmpty()) "" else escapeLike(typed)
             combine(
-                dao.search(text, digits, f.type, f.loans, f.categoryId, from, to, LIMIT),
-                dao.searchTotals(text, digits, f.type, f.loans, f.categoryId, from, to),
+                dao.search(text, digits, f.type, f.loans, f.categoryId, f.accountId, from, to, LIMIT),
+                dao.searchTotals(text, digits, f.type, f.loans, f.categoryId, f.accountId, from, to),
             ) { rows, all -> HistoryResult(rows, all.rowCount, spending = all.expense, income = all.income) }
         }
         .stateIn(viewModelScope, whileSubscribed, null)
@@ -83,6 +86,11 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     val categoriesById: StateFlow<Map<Long, Category>> = c.categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     val peopleById: StateFlow<Map<Long, Person>> = c.peopleById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    /** All accounts (archived too), active ones first. */
+    val accounts: StateFlow<List<Account>> = c.accounts.stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    val accountsById: StateFlow<Map<Long, Account>> = c.accountsById.stateIn(viewModelScope, whileSubscribed, emptyMap())
 
     private fun range(p: Period, today: LocalDate): Pair<Long, Long> {
         val zone = ZoneId.systemDefault()

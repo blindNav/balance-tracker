@@ -46,4 +46,8 @@
     <string name="export_balance_only">chỉ tính vào số dư</string>
     <string name="export_no_own_transfer">không (chuyển giữa tài khoản của tôi)</string>
     <string name="export_no_before_start">không (trước ngày bắt đầu)</string>
+    <string name="export_account">Tài khoản</string>
+    <string name="export_to_account">Đến tài khoản</string>
+    <string name="export_transfer">Chuyển khoản</string>
+    <string name="export_no_transfer">không (chuyển giữa các tài khoản)</string>
 </resources>

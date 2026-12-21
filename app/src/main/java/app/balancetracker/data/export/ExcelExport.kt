@@ -1,5 +1,6 @@
 package app.balancetracker.data.export
 
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
@@ -42,6 +43,8 @@ object ExcelExport {
         zone: ZoneId,
         people: List<Person> = emptyList(),
         labels: ExportLabels = ExportLabels(),
+        /** For the Transactions sheet's account column; empty = no such column. */
+        accounts: List<Account> = emptyList(),
     ): XlsxWriter {
         val tracked = summary.months.filterNotNull()
         val countedRows = tracked.flatMap { m -> m.days.flatMap { it.transactions } }
@@ -231,7 +234,10 @@ object ExcelExport {
         val personNames = people.associate { it.id to it.name }
         val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
-        listOf(labels.date, labels.time, labels.type, labels.categoryOrPerson, labels.amount, labels.note, labels.counted).forEachIndexed { c, t -> txSheet.set(c, 1, Text(t, Style.BOLD)) }
+        val accountNames = accounts.associate { it.id to labels.accountName(it) }
+        val txHeader = listOf(labels.date, labels.time, labels.type, labels.categoryOrPerson, labels.amount, labels.note, labels.counted) +
+            if (accounts.isEmpty()) emptyList() else listOf(labels.account)
+        txHeader.forEachIndexed { c, t -> txSheet.set(c, 1, Text(t, Style.BOLD)) }
         val countedIds = countedRows.map { it.id }.toSet()
         yearTransactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEachIndexed { i, t ->
             val row = 2 + i
@@ -239,14 +245,23 @@ object ExcelExport {
             txSheet.set(0, row, Text(dateFmt.format(at)))
             txSheet.set(1, row, Text(timeFmt.format(at)))
             val loan = t.loan
-            if (loan == null) {
-                txSheet.set(2, row, Text(if (t.type == TxType.INCOME) labels.income else labels.spending))
-                txSheet.set(3, row, Text(t.categoryId?.let(catNames::get) ?: labels.noCategory))
-            } else {
-                txSheet.set(2, row, Text(labels.loan(loan)))
-                txSheet.set(3, row, Text(t.personId?.let(personNames::get) ?: labels.unknownPerson))
+            val to = t.toAccountId
+            when {
+                to != null -> {
+                    txSheet.set(2, row, Text(labels.transfer))
+                    txSheet.set(3, row, Text(labels.accountOrUnknown(accountNames, t.accountId) + " → " + labels.accountOrUnknown(accountNames, to)))
+                }
+                loan == null -> {
+                    txSheet.set(2, row, Text(if (t.type == TxType.INCOME) labels.income else labels.spending))
+                    txSheet.set(3, row, Text(t.categoryId?.let(catNames::get) ?: labels.noCategory))
+                }
+                else -> {
+                    txSheet.set(2, row, Text(labels.loan(loan)))
+                    txSheet.set(3, row, Text(t.personId?.let(personNames::get) ?: labels.unknownPerson))
+                }
             }
-            txSheet.set(4, row, Num(t.signedAmount))
+            // a transfer does not change the total: its amount is shown without a sign
+            txSheet.set(4, row, Num(if (to != null) t.amount else t.signedAmount))
             t.note?.let { txSheet.set(5, row, Text(it)) }
             txSheet.set(
                 6, row,
@@ -254,20 +269,23 @@ object ExcelExport {
                     when {
                         t.id in countedIds && loan != null -> labels.balanceOnly
                         t.id in countedIds -> labels.yes
+                        to != null -> labels.noTransfer
                         t.excluded -> labels.noOwnTransfer
                         else -> labels.noBeforeStart
                     },
                 ),
             )
+            if (accounts.isNotEmpty()) txSheet.set(7, row, Text(labels.accountOrUnknown(accountNames, t.accountId)))
         }
-        listOf(12.0, 8.0, 10.0, 22.0, 14.0, 40.0, 20.0).forEachIndexed { c, w -> txSheet.width(c, w) }
+        listOf(12.0, 8.0, 10.0, 22.0, 14.0, 40.0, 20.0, 18.0).forEachIndexed { c, w -> txSheet.width(c, w) }
         return wb
     }
 }
 
 /**
  * All transactions as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly). Lent / debt entries
- * have their kind as type, no category and the person in the last column. Column names and the
+ * have their kind as type, no category and the person in the person column. Every row names its
+ * account; a transfer also the account it goes to (last column). Column names and the
  * type / counted values are [labels] in lower case.
  */
 object CsvExport {
@@ -277,15 +295,17 @@ object CsvExport {
         zone: ZoneId,
         people: List<Person> = emptyList(),
         labels: ExportLabels = ExportLabels(),
+        accounts: List<Account> = emptyList(),
     ): String {
         val names = categories.associate { it.id to it.name }
+        val accountNames = accounts.associate { it.id to labels.accountName(it) }
         val personNames = people.associate { it.id to it.name }
         val dt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         val tm = DateTimeFormatter.ofPattern("HH:mm")
         return buildString {
             append('\uFEFF')
             append(
-                listOf(labels.date, labels.time, labels.type, labels.category, labels.amount, labels.note, labels.counted, labels.person)
+                listOf(labels.date, labels.time, labels.type, labels.category, labels.amount, labels.note, labels.counted, labels.person, labels.account, labels.toAccount)
                     .joinToString(",") { quote(it.lowercase()) } + "\r\n",
             )
             transactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEach { t ->
@@ -294,12 +314,20 @@ object CsvExport {
                     listOf(
                         dt.format(at),
                         tm.format(at),
-                        (t.loan?.let(labels::loan) ?: if (t.type == TxType.INCOME) labels.income else labels.spending).lowercase(),
+                        when {
+                            t.isTransfer -> labels.transfer
+                            t.loan != null -> labels.loan(t.loan)
+                            t.type == TxType.INCOME -> labels.income
+                            else -> labels.spending
+                        }.lowercase(),
                         t.categoryId?.let(names::get) ?: "",
-                        t.signedAmount.toString(),
+                        // a transfer moves money between accounts: no sign
+                        (if (t.isTransfer) t.amount else t.signedAmount).toString(),
                         t.note ?: "",
                         if (t.excluded) labels.no else labels.yes,
                         t.personId?.let(personNames::get) ?: "",
+                        labels.accountOrUnknown(accountNames, t.accountId),
+                        t.toAccountId?.let { labels.accountOrUnknown(accountNames, it) } ?: "",
                     ).joinToString(",") { quote(it) },
                 )
                 append("\r\n")

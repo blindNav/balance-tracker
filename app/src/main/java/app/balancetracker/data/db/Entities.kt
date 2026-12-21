@@ -1,11 +1,41 @@
 package app.balancetracker.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class TxType { INCOME, EXPENSE }
+
+/** The account every entry from before accounts existed (app 0.7.0 and older) belongs to; it cannot be deleted. */
+const val MAIN_ACCOUNT_ID = 1L
+
+/**
+ * A bank account, wallet, cash… Every transaction belongs to one. The total balance is the sum of
+ * all accounts. The main account ([MAIN_ACCOUNT_ID]) has the initial balance from the settings;
+ * other accounts have their own [initialBalance].
+ */
+@Entity(
+    tableName = "accounts",
+    indices = [Index(value = ["name"], unique = true)],
+)
+data class Account(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Blank for the main account until it is renamed (shown as "Main account" in the app language). */
+    val name: String,
+    /** Balance on the start date (before any entry); always 0 for the main account, which uses the settings' initial balance. */
+    val initialBalance: Long = 0,
+    val sortOrder: Int = 0,
+    /** Hidden from pickers, history kept. The main account is never archived. */
+    val archived: Boolean = false,
+) {
+    val isMain: Boolean get() = id == MAIN_ACCOUNT_ID
+}
+
+/** Accounts to offer in a picker: the active ones, plus [keepIds] (the entry's own accounts) even when archived. */
+@JvmName("selectableAccounts")
+fun List<Account>.selectable(vararg keepIds: Long?): List<Account> = filter { !it.archived || it.id in keepIds }
 
 /**
  * A lent / debt entry. It moves the balance (in the direction of [type]) but is not income or
@@ -75,7 +105,7 @@ fun List<Category>.selectable(keepId: Long?): List<Category> = filter { !it.arch
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("timestamp"), Index("categoryId"), Index("personId")],
+    indices = [Index("timestamp"), Index("categoryId"), Index("personId"), Index("accountId"), Index("toAccountId")],
     foreignKeys = [
         ForeignKey(
             entity = Category::class,
@@ -101,16 +131,42 @@ data class Txn(
     /** null for a lent / debt entry, or if the category was deleted later. */
     val categoryId: Long?,
     val note: String? = null,
-    /** Transfer between own accounts — left out of all totals. */
+    /**
+     * Left out of all totals and of every account's balance: an old "own transfer — not counted"
+     * entry, or (with [toAccountId] set) a transfer, which moves money between two accounts only.
+     */
     val excluded: Boolean = false,
     /** Set for a lent / debt entry: counted in the balance, not in income or spending. [type] is always [LoanKind.type]. */
     val loan: LoanKind? = null,
     /** The person of a lent / debt entry; null for other entries (or if the person was deleted). */
     val personId: Long? = null,
-)
+    /** The account the money comes from or goes to (for a transfer: the one it leaves). */
+    @ColumnInfo(defaultValue = "1") val accountId: Long = MAIN_ACCOUNT_ID,
+    /** Set for a transfer: the account the money goes to. A transfer is [excluded] and has no category, loan or person. */
+    val toAccountId: Long? = null,
+) {
+    val isTransfer: Boolean get() = toAccountId != null
+}
 
 /** Income as +amount, spending as -amount. */
 val Txn.signedAmount: Long get() = if (type == TxType.INCOME) amount else -amount
+
+/**
+ * A transfer of [amount] from [fromAccountId] to [toAccountId]. It changes the two accounts' balances
+ * only: not the total balance, income or spending ([Txn.excluded]).
+ */
+fun transferTxn(id: Long = 0, amount: Long, timestamp: Long, fromAccountId: Long, toAccountId: Long, note: String?): Txn =
+    Txn(
+        id = id,
+        amount = amount,
+        type = TxType.EXPENSE,
+        timestamp = timestamp,
+        categoryId = null,
+        note = note,
+        excluded = true,
+        accountId = fromAccountId,
+        toAccountId = toAccountId,
+    )
 
 /**
  * A transaction that repeats every month (salary, rent, subscriptions).
@@ -141,4 +197,6 @@ data class Recurring(
     /** Last month already added; null = none yet. */
     val lastAddedMonth: Int? = null,
     val active: Boolean = true,
+    /** The account the added transactions belong to. */
+    @ColumnInfo(defaultValue = "1") val accountId: Long = MAIN_ACCOUNT_ID,
 )

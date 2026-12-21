@@ -14,12 +14,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - v2 (app 0.3.0): manual-entry schema. [MIGRATION_1_2] accepts either kind of v1.
  * - v3 (app 0.5.0): category budgets + repeating transactions ([MIGRATION_2_3]).
  * - v4 (app 0.6.0): people + lent / debt entries ([MIGRATION_3_4]).
+ * - v5 (app 0.8.0): accounts, transfers between them ([MIGRATION_4_5]). Every older row belongs to the main account.
  *
  * Never use fallbackToDestructiveMigration: it would wipe the user's data on update.
  */
 @Database(
-    entities = [Category::class, Txn::class, Recurring::class, Person::class],
-    version = 4,
+    entities = [Category::class, Txn::class, Recurring::class, Person::class, Account::class],
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -27,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun txnDao(): TxnDao
     abstract fun recurringDao(): RecurringDao
     abstract fun personDao(): PersonDao
+    abstract fun accountDao(): AccountDao
 
     companion object {
         const val NAME = "balance.db"
@@ -34,6 +36,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, NAME)
                 .addMigrations(*ALL_MIGRATIONS)
+                .addCallback(CreateMainAccount)
                 .build()
     }
 }
@@ -110,5 +113,34 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/** The main account; a blank name is shown as "Main account" in the app language. */
+private const val INSERT_MAIN_ACCOUNT =
+    "INSERT OR IGNORE INTO `accounts` (`id`, `name`, `initialBalance`, `sortOrder`, `archived`) VALUES ($MAIN_ACCOUNT_ID, '', 0, 0, 0)"
+
+/** A new database starts with the main account, which every entry belongs to by default. */
+object CreateMainAccount : RoomDatabase.Callback() {
+    override fun onCreate(db: SupportSQLiteDatabase) = db.execSQL(INSERT_MAIN_ACCOUNT)
+}
+
+/**
+ * 0.8.0: accounts. The main account takes every existing transaction and repeating entry (its
+ * starting balance stays the settings' initial balance); transfers name the account they go to.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`initialBalance` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `archived` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_accounts_name` ON `accounts` (`name`)")
+        db.execSQL(INSERT_MAIN_ACCOUNT)
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `accountId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `toAccountId` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_accountId` ON `transactions` (`accountId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_toAccountId` ON `transactions` (`toAccountId`)")
+        db.execSQL("ALTER TABLE `recurring` ADD COLUMN `accountId` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 /** Every migration, oldest first (the app and MigrationTest use the same list). */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

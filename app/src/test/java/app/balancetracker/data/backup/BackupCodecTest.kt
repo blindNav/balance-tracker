@@ -1,11 +1,14 @@
 package app.balancetracker.data.backup
 
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.transferTxn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.json.JSONObject
@@ -143,5 +146,63 @@ class BackupCodecTest {
         // "I lent" must lower the balance: stored as income it would raise it
         val bad = withLoans.copy(transactions = withLoans.transactions.map { if (it.id == 20L) it.copy(type = TxType.INCOME) else it })
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(bad)) }
+    }
+
+    private val withAccounts = withLoans.copy(
+        accounts = listOf(
+            Account(MAIN_ACCOUNT_ID, ""),
+            Account(2, "Vietcombank", initialBalance = 3_000_000, sortOrder = 1),
+            Account(3, "Cash", initialBalance = 0, sortOrder = 2, archived = true),
+        ),
+        transactions = withLoans.transactions.map { if (it.id == 5L) it.copy(accountId = 2) else it } + listOf(
+            transferTxn(30, 700_000, 1_765_000_003_000, fromAccountId = 2, toAccountId = 3, note = "ATM"),
+        ),
+        recurring = data.recurring.map { if (it.id == 2L) it.copy(accountId = 2) else it },
+    )
+
+    @Test
+    fun accounts_and_transfers_round_trip() {
+        assertEquals(withAccounts, BackupCodec.decode(BackupCodec.encode(withAccounts)))
+    }
+
+    @Test
+    fun reads_version_3_files_without_accounts_into_the_main_account() {
+        // what 0.6 / 0.7 wrote: no accounts, no account fields
+        val o = JSONObject(BackupCodec.encode(withLoans))
+        o.put("version", 3)
+        o.remove("accounts")
+        val txns = o.getJSONArray("transactions")
+        for (i in 0 until txns.length()) txns.getJSONObject(i).apply { remove("accountId"); remove("toAccountId") }
+        val rec = o.getJSONArray("recurring")
+        for (i in 0 until rec.length()) rec.getJSONObject(i).remove("accountId")
+        val d = BackupCodec.decode(o.toString())
+        assertEquals(withLoans.transactions, d.transactions)
+        assertEquals(withLoans.recurring, d.recurring)
+        assertEquals(emptyList<Account>(), d.accounts)
+        assertEquals(setOf(MAIN_ACCOUNT_ID), d.transactions.map { it.accountId }.toSet())
+    }
+
+    @Test
+    fun entries_of_a_missing_account_go_to_the_main_account_and_transfers_stay_uncounted() {
+        val d = BackupCodec.decode(BackupCodec.encode(withAccounts.copy(accounts = withAccounts.accounts.filter { it.id != 2L })))
+        assertEquals(MAIN_ACCOUNT_ID, d.transactions.first { it.id == 5L }.accountId)
+        assertEquals(MAIN_ACCOUNT_ID, d.recurring.first { it.id == 2L }.accountId)
+        val transfer = d.transactions.first { it.id == 30L }
+        assertEquals(MAIN_ACCOUNT_ID to 3L, transfer.accountId to transfer.toAccountId)
+
+        // a transfer is never counted, even if the file says so
+        val counted = withAccounts.copy(transactions = withAccounts.transactions.map { if (it.id == 30L) it.copy(excluded = false, categoryId = 1) else it })
+        val t = BackupCodec.decode(BackupCodec.encode(counted)).transactions.first { it.id == 30L }
+        assertEquals(true to null, t.excluded to t.categoryId)
+    }
+
+    @Test
+    fun rejects_a_transfer_that_is_a_lent_debt_entry_and_a_nameless_account() {
+        val loanTransfer = withAccounts.copy(
+            transactions = withAccounts.transactions.map { if (it.id == 20L) it.copy(accountId = 2, toAccountId = 3) else it },
+        )
+        assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(loanTransfer)) }
+        val nameless = withAccounts.copy(accounts = withAccounts.accounts.map { if (it.id == 2L) it.copy(name = " ") else it })
+        assertThrows(BackupFormatException::class.java) { BackupCodec.decode(BackupCodec.encode(nameless)) }
     }
 }

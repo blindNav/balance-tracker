@@ -2,6 +2,7 @@ package app.balancetracker.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,21 +93,29 @@ fun UndoDeleteEffect(snackbar: SnackbarHostState) {
     }
 }
 
+/**
+ * A titled card. With [onClick] the whole card is a button; its press ripple keeps to the rounded
+ * corners (a clickable modifier outside the card would draw a square one).
+ */
 @Composable
 fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
     container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = container),
-    ) {
+    val colors = CardDefaults.cardColors(containerColor = container)
+    val body: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
+    }
+    if (onClick != null) {
+        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), colors = colors, content = body)
+    } else {
+        Card(modifier = modifier.fillMaxWidth(), colors = colors, content = body)
     }
 }
 

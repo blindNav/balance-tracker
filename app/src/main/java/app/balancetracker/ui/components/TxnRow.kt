@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -21,13 +22,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.balancetracker.R
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.ui.accounts.TransferColor
+import app.balancetracker.ui.accounts.accountName
 import app.balancetracker.ui.formatDateTime
 import app.balancetracker.ui.formatVnd
 import app.balancetracker.ui.loans.LoanColor
@@ -58,33 +63,41 @@ fun MoneyLine(label: String, value: Long, color: Color) {
 
 /**
  * One transaction in a list (Home, Day, History, a person's entries). A lent / debt entry shows
- * its [person] instead of a category.
+ * its [person] instead of a category, a transfer the two accounts. With more than one account in
+ * [accounts], every row names its account.
  */
 @Composable
-fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit, person: Person? = null) {
+fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit, person: Person? = null, accounts: Map<Long, Account> = emptyMap()) {
     val income = txn.type == TxType.INCOME
     val loan = txn.loan
+    val to = txn.toAccountId
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = {
-            if (loan != null) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = LoanColor, modifier = Modifier.size(16.dp))
-            } else {
-                ColorDot(category?.color)
+            when {
+                to != null -> Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TransferColor, modifier = Modifier.size(16.dp))
+                loan != null -> Icon(Icons.Filled.Person, contentDescription = null, tint = LoanColor, modifier = Modifier.size(16.dp))
+                else -> ColorDot(category?.color)
             }
         },
         supportingContent = {
             Column {
                 Text(formatDateTime(txn.timestamp))
-                if (!txn.note.isNullOrBlank()) Text(txn.note, maxLines = 1)
-                if (txn.excluded) Text(stringResource(R.string.comp_not_counted_own_transfer), color = MaterialTheme.colorScheme.outline)
+                when {
+                    to != null -> Text(stringResource(R.string.comp_transfer_accounts, accountName(accounts, txn.accountId), accountName(accounts, to)))
+                    accounts.size > 1 -> Text(accountName(accounts, txn.accountId), color = MaterialTheme.colorScheme.primary)
+                }
+                if (!txn.note.isNullOrBlank()) Text(txn.note, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (txn.excluded && to == null) Text(stringResource(R.string.comp_not_counted_own_transfer), color = MaterialTheme.colorScheme.outline)
                 if (loan != null && !txn.excluded) Text(stringResource(R.string.comp_balance_only), color = MaterialTheme.colorScheme.outline)
             }
         },
         trailingContent = {
             Text(
-                (if (income) "+" else "-") + formatVnd(txn.amount),
+                // a transfer does not change the total: no sign
+                if (to != null) formatVnd(txn.amount) else (if (income) "+" else "-") + formatVnd(txn.amount),
                 color = when {
+                    to != null -> TransferColor
                     txn.excluded -> MaterialTheme.colorScheme.outline
                     loan != null -> LoanColor
                     income -> IncomeColor
@@ -95,10 +108,10 @@ fun TxnRow(txn: Txn, category: Category?, onClick: () -> Unit, person: Person? =
         },
     ) {
         Text(
-            if (loan != null) {
-                loan.entryTitle(person?.name ?: stringResource(R.string.common_unknown_person))
-            } else {
-                category?.name ?: stringResource(R.string.common_no_category)
+            when {
+                to != null -> stringResource(R.string.comp_transfer_title)
+                loan != null -> loan.entryTitle(person?.name ?: stringResource(R.string.common_unknown_person))
+                else -> category?.name ?: stringResource(R.string.common_no_category)
             },
         )
     }

@@ -23,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.balancetracker.appContainer
+import app.balancetracker.ui.accounts.AccountsScreen
 import app.balancetracker.ui.categories.CategoriesScreen
 import app.balancetracker.ui.day.DayScreen
 import app.balancetracker.ui.loans.LoansScreen
@@ -59,13 +60,17 @@ object Routes {
     const val CATEGORIES = "categories"
     const val RECURRING = "recurring"
     const val LOANS = "loans"
+    const val ACCOUNTS = "accounts"
     const val PERSON = "person/{id}"
-    const val TXN = "txn?id={id}&date={date}&person={person}"
+    const val TXN = "txn?id={id}&date={date}&person={person}&transfer={transfer}"
     const val DAY = "day/{date}"
 
-    /** id = null → add a new transaction (on [date] if given, else now; a lent / debt entry for [person] if given). */
-    fun txn(id: Long? = null, date: LocalDate? = null, person: Long? = null) =
-        "txn?id=${id ?: -1}&date=${date?.toEpochDay() ?: Long.MIN_VALUE}&person=${person ?: -1}"
+    /**
+     * id = null → add a new transaction (on [date] if given, else now; a lent / debt entry for
+     * [person] if given; a transfer between accounts if [transfer]).
+     */
+    fun txn(id: Long? = null, date: LocalDate? = null, person: Long? = null, transfer: Boolean = false) =
+        "txn?id=${id ?: -1}&date=${date?.toEpochDay() ?: Long.MIN_VALUE}&person=${person ?: -1}&transfer=$transfer"
 
     fun day(date: LocalDate) = "day/${date.toEpochDay()}"
 
@@ -103,6 +108,8 @@ private fun AppNav(startDestination: String) {
                 onOpenTxn = { entry.ifResumed { nav.navigate(Routes.txn(it)) } },
                 onOpenDay = { entry.ifResumed { nav.navigate(Routes.day(it)) } },
                 onOpenLoans = { entry.ifResumed { nav.navigate(Routes.LOANS) } },
+                onOpenAccounts = { entry.ifResumed { nav.navigate(Routes.ACCOUNTS) } },
+                onTransfer = { entry.ifResumed { nav.navigate(Routes.txn(transfer = true)) } },
             )
         }
         composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.LongType })) { entry ->
@@ -119,12 +126,20 @@ private fun AppNav(startDestination: String) {
                 navArgument("id") { type = NavType.LongType; defaultValue = -1L },
                 navArgument("date") { type = NavType.LongType; defaultValue = Long.MIN_VALUE },
                 navArgument("person") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("transfer") { type = NavType.BoolType; defaultValue = false },
             ),
         ) { entry ->
             val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
             val date = entry.arguments?.getLong("date")?.takeIf { it != Long.MIN_VALUE }?.let(LocalDate::ofEpochDay)
             val person = entry.arguments?.getLong("person")?.takeIf { it > 0 }
-            TxnEditScreen(id = id, presetDate = date, presetPersonId = person, onBack = { entry.ifResumed { nav.popBackStack() } })
+            val transfer = entry.arguments?.getBoolean("transfer") ?: false
+            TxnEditScreen(
+                id = id,
+                presetDate = date,
+                presetPersonId = person,
+                presetTransfer = transfer,
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+            )
         }
         composable(Routes.SETTINGS) { entry ->
             SettingsScreen(
@@ -132,6 +147,13 @@ private fun AppNav(startDestination: String) {
                 onOpenCategories = { entry.ifResumed { nav.navigate(Routes.CATEGORIES) } },
                 onOpenRecurring = { entry.ifResumed { nav.navigate(Routes.RECURRING) } },
                 onOpenLoans = { entry.ifResumed { nav.navigate(Routes.LOANS) } },
+                onOpenAccounts = { entry.ifResumed { nav.navigate(Routes.ACCOUNTS) } },
+            )
+        }
+        composable(Routes.ACCOUNTS) { entry ->
+            AccountsScreen(
+                onBack = { entry.ifResumed { nav.popBackStack() } },
+                onTransfer = { entry.ifResumed { nav.navigate(Routes.txn(transfer = true)) } },
             )
         }
         composable(Routes.LOANS) { entry ->

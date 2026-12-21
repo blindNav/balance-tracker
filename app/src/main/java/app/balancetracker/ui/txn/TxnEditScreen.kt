@@ -6,11 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,15 +56,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.R
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.transferTxn
 import app.balancetracker.ui.appViewModel
+import app.balancetracker.ui.accounts.AccountPicker
+import app.balancetracker.ui.accounts.accountName
 import app.balancetracker.ui.asString
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.ColorDot
@@ -81,35 +94,56 @@ import java.time.format.DateTimeFormatter
 
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
-/** What the form enters: income / spending with a category, or a lent / debt entry with a person. */
+/**
+ * What the form enters: income / spending with a category, a lent / debt entry with a person, or a
+ * transfer between two accounts (offered with two or more accounts).
+ */
 private enum class EntryMode(@StringRes val label: Int) {
     EXPENSE(R.string.common_spending),
     INCOME(R.string.common_income),
     LOAN(R.string.common_lent_debt),
+    TRANSFER(R.string.txn_mode_transfer),
 }
 
 /**
  * Add a transaction (id == null) or edit / delete an existing one. [presetPersonId] opens a new
- * entry as a lent / debt entry for that person.
+ * entry as a lent / debt entry for that person, [presetTransfer] as a transfer between accounts.
  */
 @Composable
-fun TxnEditScreen(id: Long?, presetDate: LocalDate? = null, presetPersonId: Long? = null, onBack: () -> Unit) {
+fun TxnEditScreen(
+    id: Long?,
+    presetDate: LocalDate? = null,
+    presetPersonId: Long? = null,
+    presetTransfer: Boolean = false,
+    onBack: () -> Unit,
+) {
     val vm = appViewModel { TxnEditViewModel(it, id) }
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     if (!loaded) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    TxnForm(vm, vm.original, presetDate, presetPersonId.takeIf { vm.original == null }, onBack)
+    val isNew = vm.original == null
+    TxnForm(vm, vm.original, presetDate, presetPersonId.takeIf { isNew }, presetTransfer && isNew, onBack)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?, presetPersonId: Long?, onBack: () -> Unit) {
+private fun TxnForm(
+    vm: TxnEditViewModel,
+    original: Txn?,
+    presetDate: LocalDate?,
+    presetPersonId: Long?,
+    presetTransfer: Boolean,
+    onBack: () -> Unit,
+) {
     val zone = ZoneId.systemDefault()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val people by vm.people.collectAsStateWithLifecycle()
     val loans by vm.loans.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val accountsById by vm.accountsById.collectAsStateWithLifecycle()
+    val accountBalances by vm.accountBalances.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val messageText = message?.asString()
     val snackbar = remember { SnackbarHostState() }
@@ -129,6 +163,7 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
     var mode by rememberSaveable {
         mutableStateOf(
             when {
+                original?.isTransfer == true || (original == null && presetTransfer) -> EntryMode.TRANSFER
                 original?.loan != null || presetPersonId != null -> EntryMode.LOAN
                 original?.type == TxType.INCOME -> EntryMode.INCOME
                 else -> EntryMode.EXPENSE
@@ -141,7 +176,10 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
     var amountText by rememberSaveable { mutableStateOf(original?.amount?.toString() ?: "") }
     var categoryId by rememberSaveable { mutableStateOf(original?.categoryId) }
     var note by rememberSaveable { mutableStateOf(original?.note ?: "") }
-    var excluded by rememberSaveable { mutableStateOf(original?.excluded ?: false) }
+    // a transfer is always excluded; the box is only for an old "not counted" entry
+    var excluded by rememberSaveable { mutableStateOf(original?.excluded == true && !original.isTransfer) }
+    var accountId by rememberSaveable { mutableLongStateOf(original?.accountId ?: MAIN_ACCOUNT_ID) }
+    var toAccountId by rememberSaveable { mutableStateOf(original?.toAccountId) }
     var date by rememberSaveable { mutableStateOf(startDt.toLocalDate()) }
     var time by rememberSaveable { mutableStateOf(startDt.toLocalTime()) }
     var showDate by rememberSaveable { mutableStateOf(false) }
@@ -150,36 +188,64 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
 
     val amount = parseAmount(amountText)?.takeIf { it > 0 }
     val isLoan = mode == EntryMode.LOAN
+    val isTransfer = mode == EntryMode.TRANSFER
     val type = when (mode) {
-        EntryMode.EXPENSE -> TxType.EXPENSE
+        EntryMode.EXPENSE, EntryMode.TRANSFER -> TxType.EXPENSE
         EntryMode.INCOME -> TxType.INCOME
         EntryMode.LOAN -> loanKind.type
+    }
+    // Transfers and the account pickers appear once there is a second account to pick.
+    val multiAccount = accounts.size > 1
+    val modes = if (multiAccount || isTransfer) EntryMode.entries else EntryMode.entries - EntryMode.TRANSFER
+    // A new transfer starts from the main account to the first other one.
+    LaunchedEffect(isTransfer, accounts) {
+        if (isTransfer && toAccountId == null) toAccountId = accounts.firstOrNull { it.id != accountId }?.id
     }
     val typeCategories = categories.filter { it.type == type }
     val categoryValid = typeCategories.any { it.id == categoryId }
     val person = people.firstOrNull { it.id == personId }
-    val canSave = amount != null && if (isLoan) person != null else categoryValid
+    // the main account always exists (also while the list is still loading)
+    val accountValid = accountId == MAIN_ACCOUNT_ID || accounts.any { it.id == accountId }
+    val transferValid = accountValid && toAccountId != accountId && accounts.any { it.id == toAccountId }
+    val canSave = amount != null && when (mode) {
+        EntryMode.TRANSFER -> transferValid
+        EntryMode.LOAN -> person != null && accountValid
+        else -> categoryValid && accountValid
+    }
 
     fun save() {
         val a = amount ?: return
-        val txn = Txn(
-            id = original?.id ?: 0,
-            amount = a,
-            type = type,
-            timestamp = LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli(),
-            categoryId = if (isLoan) null else categoryId,
-            note = note.trim().ifEmpty { null },
-            excluded = !isLoan && excluded,
-            loan = if (isLoan) loanKind else null,
-            personId = if (isLoan) person?.id else null,
-        )
+        val timestamp = LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli()
+        val cleanNote = note.trim().ifEmpty { null }
+        val txn = if (isTransfer) {
+            transferTxn(original?.id ?: 0, a, timestamp, accountId, toAccountId ?: return, cleanNote)
+        } else {
+            Txn(
+                id = original?.id ?: 0,
+                amount = a,
+                type = type,
+                timestamp = timestamp,
+                categoryId = if (isLoan) null else categoryId,
+                note = cleanNote,
+                excluded = !isLoan && excluded,
+                loan = if (isLoan) loanKind else null,
+                personId = if (isLoan) person?.id else null,
+                accountId = accountId,
+            )
+        }
         vm.save(txn, onBack)
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            BackTopBar(stringResource(if (original == null) R.string.common_add_transaction else R.string.txn_edit_title), onBack) {
+            val title = when {
+                original == null && isTransfer -> R.string.txn_transfer_new_title
+                original == null -> R.string.common_add_transaction
+                original.isTransfer -> R.string.txn_transfer_edit_title
+                else -> R.string.txn_edit_title
+            }
+            BackTopBar(stringResource(title), onBack) {
                 if (original != null) {
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete))
@@ -192,17 +258,33 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
             Modifier
                 .fillMaxSize()
                 .padding(padding)
+                // The keyboard must not cover the field being typed in (the note is near the bottom):
+                // the scrolling area ends above it and keeps the focused field in view.
+                .consumeWindowInsets(padding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                EntryMode.entries.forEachIndexed { i, m ->
+            // Four choices are narrow: no check mark, and a long label may wrap to a second line;
+            // every choice then takes the height of the tallest, so the row stays even.
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                val compact = modes.size > 3
+                modes.forEachIndexed { i, m ->
                     SegmentedButton(
                         selected = mode == m,
                         onClick = { mode = m },
-                        shape = SegmentedButtonDefaults.itemShape(index = i, count = EntryMode.entries.size),
-                    ) { Text(stringResource(m.label), maxLines = 1) }
+                        modifier = Modifier.fillMaxHeight(),
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = modes.size),
+                        icon = { if (!compact) SegmentedButtonDefaults.Icon(mode == m) },
+                    ) {
+                        Text(
+                            stringResource(m.label),
+                            maxLines = if (compact) 2 else 1,
+                            textAlign = TextAlign.Center,
+                            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
 
@@ -223,8 +305,29 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (isLoan) {
-                LoanFields(
+            when {
+                isTransfer -> TransferFields(
+                    accounts = accounts,
+                    fromId = accountId,
+                    // picking the "to" account as "from" swaps the two
+                    onFrom = { new ->
+                        if (new == toAccountId) toAccountId = accountId
+                        accountId = new
+                    },
+                    toId = toAccountId,
+                    onTo = { toAccountId = it },
+                    balances = accountBalances,
+                    effect = if (transferValid) {
+                        stringResource(
+                            R.string.txn_transfer_effect,
+                            accountName(accountsById, accountId),
+                            accountName(accountsById, toAccountId ?: accountId),
+                        )
+                    } else {
+                        null
+                    },
+                )
+                isLoan -> LoanFields(
                     kind = loanKind,
                     onKind = { loanKind = it },
                     people = people,
@@ -233,18 +336,30 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                     onAddPerson = { addingPerson = true },
                     status = person?.let { p -> loans?.of(p.id)?.statusText() },
                 )
-            } else {
-                Text(stringResource(R.string.txn_category), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    typeCategories.forEach { c ->
-                        FilterChip(
-                            selected = c.id == categoryId,
-                            onClick = { categoryId = c.id },
-                            label = { Text(if (c.archived) stringResource(R.string.common_archived_name, c.name) else c.name) },
-                            leadingIcon = { ColorDot(c.color, size = 10.dp) },
-                        )
+                else -> {
+                    Text(stringResource(R.string.txn_category), style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        typeCategories.forEach { c ->
+                            FilterChip(
+                                selected = c.id == categoryId,
+                                onClick = { categoryId = c.id },
+                                label = { Text(if (c.archived) stringResource(R.string.common_archived_name, c.name) else c.name) },
+                                leadingIcon = { ColorDot(c.color, size = 10.dp) },
+                            )
+                        }
                     }
                 }
+            }
+
+            // Which account the money leaves / reaches (only once there is more than one).
+            if (!isTransfer && multiAccount) {
+                AccountPicker(
+                    title = stringResource(R.string.txn_account),
+                    accounts = accounts,
+                    selectedId = accountId,
+                    onSelect = { accountId = it },
+                    footer = accountBalances[accountId]?.let { stringResource(R.string.txn_account_balance, formatVnd(it)) },
+                )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,11 +371,14 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
                 value = note,
                 onValueChange = { note = it.take(200) },
                 label = { Text(stringResource(R.string.txn_note_label)) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                maxLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // The whole row (text included) toggles the box. Lent / debt entries always count.
-            if (!isLoan) {
+            // The whole row (text included) toggles the box. Lent / debt entries and transfers always count.
+            // With several accounts, Transfer replaces it (still shown to undo an old "not counted" entry).
+            if (!isLoan && !isTransfer && (!multiAccount || original?.excluded == true && !original.isTransfer)) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -280,7 +398,13 @@ private fun TxnForm(vm: TxnEditViewModel, original: Txn?, presetDate: LocalDate?
             Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_save)) }
             if (amount != null && !canSave) {
                 Text(
-                    stringResource(if (isLoan) R.string.txn_pick_person else R.string.txn_pick_category),
+                    stringResource(
+                        when {
+                            isTransfer || !accountValid -> R.string.txn_pick_accounts
+                            isLoan -> R.string.txn_pick_person
+                            else -> R.string.txn_pick_category
+                        },
+                    ),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -353,4 +477,34 @@ private fun LoanFields(
         if (status != null) Text("${person.name}: $status", style = MaterialTheme.typography.bodyMedium)
         Text(kind.effect(person.name), style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** The two accounts of a transfer, each with its balance now. */
+@Composable
+private fun TransferFields(
+    accounts: List<Account>,
+    fromId: Long,
+    onFrom: (Long) -> Unit,
+    toId: Long?,
+    onTo: (Long) -> Unit,
+    /** Account id → balance now. */
+    balances: Map<Long, Long>,
+    /** What saving does; null while the accounts are not valid. */
+    effect: String?,
+) {
+    AccountPicker(
+        title = stringResource(R.string.txn_from_account),
+        accounts = accounts,
+        selectedId = fromId,
+        onSelect = onFrom,
+        footer = balances[fromId]?.let { stringResource(R.string.txn_account_balance, formatVnd(it)) },
+    )
+    AccountPicker(
+        title = stringResource(R.string.txn_to_account),
+        accounts = accounts.filter { it.id != fromId },
+        selectedId = toId,
+        onSelect = onTo,
+        footer = toId?.let(balances::get)?.let { stringResource(R.string.txn_account_balance, formatVnd(it)) },
+    )
+    if (effect != null) Text(effect, style = MaterialTheme.typography.bodySmall)
 }

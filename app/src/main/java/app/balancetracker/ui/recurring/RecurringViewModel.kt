@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
 import app.balancetracker.R
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.ui.UiText
@@ -26,6 +27,9 @@ class RecurringViewModel(private val c: AppContainer) : ViewModel() {
     val categories: StateFlow<List<Category>> = c.categories.stateIn(viewModelScope, whileSubscribed, emptyList())
 
     val categoryMap: StateFlow<Map<Long, Category>> = c.categoriesById.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    /** All accounts (archived too): the form offers the active ones plus the entry's own. */
+    val accounts: StateFlow<List<Account>> = c.accounts.stateIn(viewModelScope, whileSubscribed, emptyList())
 
     /** A snackbar message, turned into words on screen (UiText.asString). */
     private val _message = MutableStateFlow<UiText?>(null)

@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.room.withTransaction
 import app.balancetracker.data.SettingsStore
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -50,6 +52,7 @@ class BackupRepository(
                 transactions = db.txnDao().getAll(),
                 recurring = db.recurringDao().getAll(),
                 people = db.personDao().getAll(),
+                accounts = db.accountDao().getAll(),
             )
         }
     }
@@ -87,8 +90,12 @@ class BackupRepository(
                 db.txnDao().deleteAll()
                 db.categoryDao().deleteAll()
                 db.personDao().deleteAll()
+                db.accountDao().deleteAll()
                 db.categoryDao().insertAllKeepIds(data.categories)
                 db.personDao().insertAllKeepIds(data.people)
+                db.accountDao().insertAllKeepIds(data.accounts)
+                // a file from before accounts has none: everything belongs to the main account
+                db.accountDao().insertIfMissing(Account(id = MAIN_ACCOUNT_ID, name = ""))
                 db.txnDao().insertAll(data.transactions)
                 db.recurringDao().insertAll(data.recurring)
             }

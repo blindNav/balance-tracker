@@ -74,6 +74,7 @@ private const val SEARCH_FROM_WHERE = """
           AND (:type IS NULL OR (t.type = :type AND t.loan IS NULL))
           AND (:loans = 0 OR t.loan IS NOT NULL)
           AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND (:accountId IS NULL OR t.accountId = :accountId OR t.toAccountId = :accountId)
           AND t.timestamp >= :fromMillis AND t.timestamp < :toMillis
 """
 
@@ -121,7 +122,8 @@ interface TxnDao {
      * History search. [text] matches note, category or person name ('' = any) and must be passed
      * through [escapeLike]; [digits] matches the amount ('' = ignore); [type] / [categoryId] null =
      * any ([type] set = only income / spending, no lent / debt entries); [loans] = only lent / debt
-     * entries. Newest first, at most [limit] rows.
+     * entries; [accountId] null = any account (set = entries of that account, transfers to it too).
+     * Newest first, at most [limit] rows.
      */
     @Query("SELECT t.* $SEARCH_FROM_WHERE ORDER BY t.timestamp DESC, t.id DESC LIMIT :limit")
     fun search(
@@ -130,6 +132,7 @@ interface TxnDao {
         type: TxType?,
         loans: Boolean,
         categoryId: Long?,
+        accountId: Long?,
         fromMillis: Long,
         toMillis: Long,
         limit: Int,
@@ -150,6 +153,7 @@ interface TxnDao {
         type: TxType?,
         loans: Boolean,
         categoryId: Long?,
+        accountId: Long?,
         fromMillis: Long,
         toMillis: Long,
     ): Flow<SearchTotals>
@@ -209,6 +213,26 @@ interface TxnDao {
     )
     fun observeLoanTotals(): Flow<List<LoanTotals>>
 
+    /**
+     * Each account's change since [fromMillis]: its counted entries (own transfers marked "not
+     * counted" left out, lent / debt entries in), minus transfers out of it, plus transfers into it.
+     * Accounts without entries are missing.
+     */
+    @Query(
+        """
+        SELECT id AS accountId, SUM(net) AS net FROM (
+          SELECT accountId AS id,
+            CASE WHEN toAccountId IS NOT NULL THEN -amount
+                 WHEN excluded = 0 THEN (CASE WHEN type = 'INCOME' THEN amount ELSE -amount END)
+                 ELSE 0 END AS net
+          FROM transactions WHERE timestamp >= :fromMillis
+          UNION ALL
+          SELECT toAccountId AS id, amount AS net FROM transactions WHERE toAccountId IS NOT NULL AND timestamp >= :fromMillis
+        ) GROUP BY id
+        """,
+    )
+    fun observeAccountNets(fromMillis: Long): Flow<List<AccountNet>>
+
     /** Every entry of one person, newest first. */
     @Query("SELECT * FROM transactions WHERE personId = :personId ORDER BY timestamp DESC, id DESC")
     fun observeByPerson(personId: Long): Flow<List<Txn>>
@@ -222,6 +246,61 @@ data class LoanTotals(
     val borrowed: Long,
     val debtRepaid: Long,
 )
+
+/** Change of one account's balance (see [TxnDao.observeAccountNets]). */
+data class AccountNet(val accountId: Long, val net: Long)
+
+@Dao
+interface AccountDao {
+    /** Active accounts first, in their order; archived ones last. */
+    @Query("SELECT * FROM accounts ORDER BY archived, sortOrder, id")
+    fun observeAll(): Flow<List<Account>>
+
+    @Insert
+    suspend fun insert(a: Account): Long
+
+    /** Adds [a] unless its id (or name) is taken: puts the main account back when it is missing. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(a: Account)
+
+    @Update
+    suspend fun update(a: Account)
+
+    @Delete
+    suspend fun delete(a: Account)
+
+    @Query("SELECT COUNT(*) FROM accounts WHERE name = :name COLLATE NOCASE AND id != :exceptId")
+    suspend fun countSameName(name: String, exceptId: Long): Int
+
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM accounts")
+    suspend fun maxSortOrder(): Int
+
+    /** Transactions (transfers to it too) and repeating entries that use the account. */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM transactions WHERE accountId = :id OR toAccountId = :id) +
+               (SELECT COUNT(*) FROM recurring WHERE accountId = :id)
+        """,
+    )
+    suspend fun usage(id: Long): Int
+
+    /** Starting balances of the accounts other than the main one (the main one's is in the settings, its row has 0). */
+    @Query("SELECT COALESCE(SUM(initialBalance), 0) FROM accounts")
+    fun observeInitialSum(): Flow<Long>
+
+    @Query("SELECT COALESCE(SUM(initialBalance), 0) FROM accounts")
+    suspend fun initialSum(): Long
+
+    @Query("SELECT * FROM accounts ORDER BY id")
+    suspend fun getAll(): List<Account>
+
+    /** For restore: rows keep their ids. */
+    @Insert
+    suspend fun insertAllKeepIds(items: List<Account>)
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
+}
 
 @Dao
 interface PersonDao {

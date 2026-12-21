@@ -1,5 +1,6 @@
 package app.balancetracker.data.export
 
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.LoanKind
 import java.time.Month
 import java.time.format.TextStyle
@@ -60,7 +61,18 @@ data class ExportLabels(
     val balanceOnly: String = "balance only",
     val noOwnTransfer: String = "no (own transfer)",
     val noBeforeStart: String = "no (before start date)",
+    val account: String = "Account",
+    val toAccount: String = "To account",
+    val transfer: String = "Transfer",
+    val noTransfer: String = "no (transfer)",
+    /** Name of the main account while it has none of its own. */
+    val mainAccount: String = "Main account",
+    val unknownAccount: String = "Unknown account",
 ) {
+    fun accountName(a: Account): String = a.name.ifBlank { mainAccount }
+
+    fun accountOrUnknown(names: Map<Long, String>, id: Long): String = names[id] ?: unknownAccount
+
     fun loan(kind: LoanKind): String = when (kind) {
         LoanKind.LEND -> lent
         LoanKind.LENT_REPAID -> lentRepaid

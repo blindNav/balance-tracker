@@ -1,10 +1,10 @@
 package app.balancetracker.ui.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,9 +13,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.R
+import app.balancetracker.ui.accounts.displayName
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.rememberToday
 import app.balancetracker.ui.components.MoneyLine
@@ -38,7 +41,14 @@ import java.time.LocalDate
 
 /** Home tab: balance, this month, recent transactions. Scaffold / FAB live in MainScreen. */
 @Composable
-fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (LocalDate) -> Unit, onOpenLoans: () -> Unit) {
+fun HomeTab(
+    padding: PaddingValues,
+    onOpenTxn: (Long) -> Unit,
+    onOpenDay: (LocalDate) -> Unit,
+    onOpenLoans: () -> Unit,
+    onOpenAccounts: () -> Unit,
+    onTransfer: () -> Unit,
+) {
     val vm = appViewModel { HomeViewModel(it) }
     val recent by vm.recent.collectAsStateWithLifecycle()
     val balance by vm.balance.collectAsStateWithLifecycle()
@@ -48,6 +58,8 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
     val categories by vm.categoriesById.collectAsStateWithLifecycle()
     val loans by vm.loans.collectAsStateWithLifecycle()
     val people by vm.peopleById.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val accountsById by vm.accountsById.collectAsStateWithLifecycle()
     val todayDate = rememberToday()
 
     LazyColumn(
@@ -57,16 +69,28 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
     ) {
         item(key = "update") { UpdateBanner() }
         item(key = "balance") {
-            SectionCard(stringResource(R.string.common_balance)) {
+            // With several accounts: each one's balance, Transfer, and the way to the Accounts screen.
+            val several = accounts.size > 1
+            SectionCard(stringResource(R.string.common_balance), onClick = if (several) onOpenAccounts else null) {
                 Text(
                     balance?.let(::formatVnd) ?: stringResource(R.string.home_set_initial_balance),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                if (several) {
+                    accounts.forEach { b ->
+                        MoneyLine(b.account.displayName, b.balance, MaterialTheme.colorScheme.onSurface)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = onTransfer) { Text(stringResource(R.string.accounts_transfer)) }
+                        Spacer(Modifier.weight(1f))
+                        Text(stringResource(R.string.accounts_see), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
         item(key = "today") {
-            SectionCard(stringResource(R.string.common_today), Modifier.clickable { onOpenDay(todayDate) }) {
+            SectionCard(stringResource(R.string.common_today), onClick = { onOpenDay(todayDate) }) {
                 MoneyLine(stringResource(R.string.common_spending), today.expense, ExpenseColor)
                 if (today.income > 0) MoneyLine(stringResource(R.string.common_income), today.income, IncomeColor)
                 Text(stringResource(R.string.home_see_today), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
@@ -85,7 +109,7 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
         }
         loans?.let { s ->
             item(key = "loans") {
-                LoanTotalsCard(s, Modifier.clickable(onClick = onOpenLoans), showNote = false) {
+                LoanTotalsCard(s, showNote = false, onClick = onOpenLoans) {
                     Text(stringResource(R.string.home_see_people), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -95,7 +119,7 @@ fun HomeTab(padding: PaddingValues, onOpenTxn: (Long) -> Unit, onOpenDay: (Local
             item(key = "empty") { Text(stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyMedium) }
         }
         items(recent, key = { it.id }) { txn ->
-            TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) }, person = txn.personId?.let(people::get))
+            TxnRow(txn, txn.categoryId?.let(categories::get), onClick = { onOpenTxn(txn.id) }, person = txn.personId?.let(people::get), accounts = accountsById)
             HorizontalDivider()
         }
     }

@@ -37,7 +37,7 @@ class StatsViewModel(
     balanceStart: Flow<BalanceStart>,
     categoriesById: Flow<Map<Long, Category>>,
 ) : ViewModel() {
-    constructor(c: AppContainer) : this(c.stats, c.settingsStore.balanceStart, c.categoriesById)
+    constructor(c: AppContainer) : this(c.stats, c.balanceStart, c.categoriesById)
 
     /** null = no initial balance. Changes only when the initial balance or its date change. */
     private val calc: Flow<BalanceCalculator?> = balanceStart.map { it.calculator(ZoneId.systemDefault()) }

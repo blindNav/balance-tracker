@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Accounts (ui/accounts) and transfers between them: the Accounts screen, the account and transfer
+    fields of the entry form, account lines on Home, History and the repeating-transaction form.
+-->
+<resources>
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_add">Add account</string>
+    <!-- Name of the account every entry from before accounts belongs to, until the user renames it. -->
+    <string name="accounts_main_default">Main account</string>
+    <string name="accounts_unknown">Unknown account</string>
+    <string name="accounts_intro">Bank accounts, e-wallets, cash… Your balance is the sum of all accounts. With two or more, each entry says which account it uses, and Transfer moves money between them without counting it as income or spending.</string>
+    <string name="accounts_total">Total balance</string>
+    <string name="accounts_transfer">Transfer</string>
+    <string name="accounts_see">Accounts →</string>
+    <string name="accounts_new">New account</string>
+    <string name="accounts_edit">Edit account</string>
+    <string name="accounts_name">Name</string>
+    <string name="accounts_opening">Starting balance</string>
+    <!-- %1$s = the start date, such as "01/12/2026" -->
+    <string name="accounts_opening_note">What the account held before its first entry in this app (the app counts from %1$s).</string>
+    <string name="accounts_main_note">The main account: entries from before you added accounts belong to it. Its starting balance is the initial balance in Settings. It cannot be archived or deleted.</string>
+    <string name="accounts_archived_hint">Archived — hidden when adding</string>
+    <string name="accounts_delete_title">Delete \"%1$s\"?</string>
+    <string name="accounts_delete_text">Only possible when no entry uses it. This cannot be undone.</string>
+    <string name="accounts_name_taken">\"%1$s\" already exists</string>
+    <string name="accounts_in_use">\"%1$s\" has entries — archive it instead</string>
+    <string name="accounts_need_two">Add a second account to transfer money between accounts.</string>
+
+    <!-- Entry form -->
+    <string name="txn_account">Account</string>
+    <string name="txn_from_account">From</string>
+    <string name="txn_to_account">To</string>
+    <string name="txn_mode_transfer">Transfer</string>
+    <string name="txn_transfer_new_title">New transfer</string>
+    <string name="txn_transfer_edit_title">Edit transfer</string>
+    <string name="txn_pick_accounts">Pick two different accounts</string>
+    <!-- %1$s = account the money leaves, %2$s = account it goes to -->
+    <string name="txn_transfer_effect">Moves money from %1$s to %2$s. Your total balance, income and spending do not change.</string>
+    <!-- %1$s = an amount such as "500.000 ₫" -->
+    <string name="txn_account_balance">Balance now: %1$s</string>
+
+    <!-- A transfer in a list; %1$s = from, %2$s = to -->
+    <string name="comp_transfer_title">Transfer</string>
+    <string name="comp_transfer_accounts">%1$s → %2$s</string>
+
+    <string name="history_any_account">Any account</string>
+    <string name="settings_open_accounts">Accounts and transfers →</string>
+    <!-- Under the initial balance in Settings when there are other accounts; %1$s = the main account's name -->
+    <string name="settings_main_account_note">This is the starting balance of %1$s. Other accounts have their own (Accounts).</string>
+</resources>

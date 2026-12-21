@@ -3,6 +3,26 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.8.0 — 2026-12-21
+
+- **Accounts**: Settings → Accounts and transfers. Add bank accounts, e-wallets, cash…, each with
+  its own starting balance. Everything entered before belongs to the **main account**, whose
+  starting balance is the initial balance from Settings; the total balance is the sum of all
+  accounts. With two or more accounts, the entry form asks which account the money comes from or
+  goes to (lent / debt and repeating entries too), Home lists each account's balance, rows name
+  their account and History can filter by account. Accounts can be renamed, archived, and deleted
+  while nothing uses them; the main account stays.
+- **Transfer between accounts** (Home, the Accounts screen, or "Transfer" in the entry form): moves
+  money from one account to another without changing the total balance, income, spending or
+  budgets. Exports list transfers with both accounts; the CSV has "account" and "to account"
+  columns, the year export's Transactions sheet an "Account" column.
+- **Keyboard no longer covers the note** (or any field) while typing in the entry form, the
+  initial balance in Settings, or the History search results.
+- Tapping the Today, Lent & debt and balance cards on Home shows a press effect that keeps to the
+  card's rounded corners.
+- Database version 5 (accounts), backup file version 4. Older backup files still restore (into the
+  main account); app versions before 0.8.0 cannot read a backup made by this one.
+
 ## 0.7.0 — 2026-12-16
 
 - **Tiếng Việt**: Settings → Language offers the phone's language (default), English or Tiếng Việt.

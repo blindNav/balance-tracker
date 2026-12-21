@@ -3,9 +3,10 @@ package app.balancetracker.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.balancetracker.AppContainer
-import app.balancetracker.data.AppSettings
+import app.balancetracker.data.AccountBalance
+import app.balancetracker.data.BalanceStart
 import app.balancetracker.data.LoanSummary
-import app.balancetracker.data.balanceStart
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Totals
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -29,13 +31,18 @@ class HomeViewModel(
     private val txnDao: TxnDao,
     /** All categories, archived ones included. */
     categories: Flow<List<Category>>,
-    settings: Flow<AppSettings>,
+    /** Starting balance of all accounts and the start date. */
+    balanceStart: Flow<BalanceStart>,
     /** Today's date. It changes at midnight, so "Today" and "This month" follow the calendar while the app stays open. */
     dates: Flow<LocalDate>,
     loans: Flow<LoanSummary>,
     people: Flow<Map<Long, Person>>,
+    accountBalances: Flow<List<AccountBalance>> = flowOf(emptyList()),
+    accountMap: Flow<Map<Long, Account>> = flowOf(emptyMap()),
 ) : ViewModel() {
-    constructor(c: AppContainer) : this(c.db.txnDao(), c.categories, c.settingsStore.settings, c.today.date, c.loans, c.peopleById)
+    constructor(c: AppContainer) : this(
+        c.db.txnDao(), c.categories, c.balanceStart, c.today.date, c.loans, c.peopleById, c.accountBalances, c.accountsById,
+    )
 
     /** Total lent / total debt; null while loading. */
     val loans: StateFlow<LoanSummary?> = loans.stateIn(viewModelScope, whileSubscribed, null)
@@ -44,8 +51,19 @@ class HomeViewModel(
 
     val recent: StateFlow<List<Txn>> = txnDao.observeRecent(200).stateIn(viewModelScope, whileSubscribed, emptyList())
 
-    /** Initial balance + every non-excluded transaction since the initial-balance date (lent / debt entries included). */
-    val balance: StateFlow<Long?> = settings.balanceStart()
+    /**
+     * Accounts to list under the balance: the active ones, and archived ones that still hold money
+     * (so the lines add up to the balance). Shown only when there is more than one.
+     */
+    val accounts: StateFlow<List<AccountBalance>> = accountBalances
+        .map { list -> list.filter { !it.account.archived || it.balance != 0L } }
+        .stateIn(viewModelScope, whileSubscribed, emptyList())
+
+    /** Every account by id: rows name their account when there is more than one. */
+    val accountsById: StateFlow<Map<Long, Account>> = accountMap.stateIn(viewModelScope, whileSubscribed, emptyMap())
+
+    /** Initial balance of all accounts + every non-excluded transaction since the initial-balance date (lent / debt entries included). */
+    val balance: StateFlow<Long?> = balanceStart
         .flatMapLatest { s -> txnDao.observeNetSince(s.startMillis(ZoneId.systemDefault())).map { net -> s.initialBalance?.plus(net) } }
         .stateIn(viewModelScope, whileSubscribed, null)
 

@@ -3,16 +3,19 @@ package app.balancetracker.data
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.LoanKind
 import app.balancetracker.data.db.LoanTotals
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Person
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.SearchTotals
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.escapeLike
+import app.balancetracker.data.db.transferTxn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -49,12 +52,12 @@ class DaoTest {
     @After
     fun tearDown() = db.close()
 
-    private fun search(text: String = "", digits: String = "", type: TxType? = null, cat: Long? = null, loans: Boolean = false) = runBlocking {
-        db.txnDao().search(escapeLike(text), digits, type, loans, cat, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
+    private fun search(text: String = "", digits: String = "", type: TxType? = null, cat: Long? = null, loans: Boolean = false, account: Long? = null) = runBlocking {
+        db.txnDao().search(escapeLike(text), digits, type, loans, cat, account, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
     }
 
-    private fun totals(text: String = "", type: TxType? = null, loans: Boolean = false) = runBlocking {
-        db.txnDao().searchTotals(escapeLike(text), "", type, loans, null, Long.MIN_VALUE, Long.MAX_VALUE).first()
+    private fun totals(text: String = "", type: TxType? = null, loans: Boolean = false, account: Long? = null) = runBlocking {
+        db.txnDao().searchTotals(escapeLike(text), "", type, loans, null, account, Long.MIN_VALUE, Long.MAX_VALUE).first()
     }
 
     /** People Chi (2) and Bình (5); lent Chi 500k, Chi paid back 200k; borrowed 1M from Bình, paid back 300k. */
@@ -108,7 +111,7 @@ class DaoTest {
     fun search_totals_cover_every_match_not_only_the_listed_rows() {
         // the list stops at the limit ...
         val listed = runBlocking {
-            db.txnDao().search("", "", TxType.EXPENSE, false, null, Long.MIN_VALUE, Long.MAX_VALUE, 2).first().map { it.id }
+            db.txnDao().search("", "", TxType.EXPENSE, false, null, null, Long.MIN_VALUE, Long.MAX_VALUE, 2).first().map { it.id }
         }
         assertEquals(listOf(4L, 3L), listed)
         // ... the totals do not. The 145.000 own transfer is a row, but not money.
@@ -197,5 +200,53 @@ class DaoTest {
         val summary = LoanSummary.of(db.personDao().getAll(), db.txnDao().observeLoanTotals().first())
         assertEquals(300_000L, summary.totalLent)
         assertEquals(null, summary.people.last().person)
+    }
+
+    /** Bank (2) gets 2M from the main account and spends 100k; Cash (3) gets 300k from the bank. */
+    private fun addAccounts() = runBlocking {
+        db.accountDao().insertAllKeepIds(listOf(Account(MAIN_ACCOUNT_ID, ""), Account(2, "Bank", initialBalance = 1_000), Account(3, "Cash")))
+        db.txnDao().insertAll(
+            listOf(
+                transferTxn(20, 2_000_000, 5_000, fromAccountId = MAIN_ACCOUNT_ID, toAccountId = 2, note = null),
+                Txn(21, 100_000, TxType.EXPENSE, 6_000, 3, accountId = 2),
+                transferTxn(22, 300_000, 7_000, fromAccountId = 2, toAccountId = 3, note = "ATM"),
+            ),
+        )
+    }
+
+    @Test
+    fun transfers_move_money_between_accounts_but_not_the_balance() = runBlocking {
+        addAccounts()
+        val dao = db.txnDao()
+        val nets = dao.observeAccountNets(0).first().associate { it.accountId to it.net }
+        // main: 10M - 45k - 30k (the 145k own transfer is not counted) - 2M to the bank
+        assertEquals(mapOf(MAIN_ACCOUNT_ID to 7_925_000L, 2L to 1_600_000L, 3L to 300_000L), nets)
+        // the accounts add up to the balance: the transfers cancel out
+        assertEquals(dao.observeNetSince(0).first(), nets.values.sum())
+        assertEquals(9_825_000L, dao.netBetween(0, 10_000))
+        // income / spending ignore the transfers
+        assertEquals(10_000_000L to 175_000L, dao.observeTotals(0, 10_000).first().let { it.income to it.expense })
+        // the start date applies per account too
+        assertEquals(mapOf(2L to -400_000L, 3L to 300_000L), dao.observeAccountNets(6_000).first().associate { it.accountId to it.net })
+        assertEquals(1_000L, db.accountDao().initialSum())
+    }
+
+    @Test
+    fun account_filter_finds_its_entries_and_transfers_to_it() {
+        addAccounts()
+        assertEquals(listOf(22L, 21L, 20L), search(account = 2))
+        assertEquals(listOf(22L), search(account = 3))
+        assertEquals(listOf(20L, 4L, 3L, 2L, 1L), search(account = MAIN_ACCOUNT_ID))
+        // transfers are rows, not money
+        assertEquals(SearchTotals(rowCount = 3, income = 0, expense = 100_000), totals(account = 2))
+    }
+
+    @Test
+    fun account_usage_counts_transfers_and_repeating() = runBlocking {
+        addAccounts()
+        db.recurringDao().insert(Recurring(amount = 1, type = TxType.EXPENSE, categoryId = 4, dayOfMonth = 1, startMonth = 1, accountId = 3))
+        assertEquals(3, db.accountDao().usage(2))
+        assertEquals(2, db.accountDao().usage(3))
+        assertEquals(1, db.accountDao().countSameName("bank", exceptId = 0))
     }
 }

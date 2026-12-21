@@ -68,15 +68,25 @@ app/src/main/java/app/balancetracker/
 
 ## 3. Data model
 
-Room database `balance.db`, schema version 4 (`app/schemas/`). Every schema change gets a
+Room database `balance.db`, schema version 5 (`app/schemas/`). Every schema change gets a
 `Migration`; no destructive fallback.
 
 | Table | Columns | Notes |
 |---|---|---|
 | `categories` | id, name, type, color, sortOrder, archived, monthlyBudget | unique (name, type); archived = hidden from pickers, history kept |
-| `transactions` | id, amount, type, timestamp, categoryId, note, excluded, loan, personId | indexes on timestamp, categoryId, personId; category / person delete sets NULL; `excluded` = own transfer, left out of all totals; `loan` set = lent / debt entry (see below) |
-| `recurring` | id, amount, type, categoryId, note, dayOfMonth, startMonth, lastAddedMonth, active | months as `year * 12 + (month − 1)` |
+| `transactions` | id, amount, type, timestamp, categoryId, note, excluded, loan, personId, accountId, toAccountId | indexes on timestamp, categoryId, personId, accountId, toAccountId; category / person delete sets NULL; `excluded` = left out of all totals; `loan` set = lent / debt entry (see below); `toAccountId` set = transfer (see below) |
+| `recurring` | id, amount, type, categoryId, note, dayOfMonth, startMonth, lastAddedMonth, active, accountId | months as `year * 12 + (month − 1)` |
 | `people` | id, name, initialLent, initialDebt, archived | unique name (case ignored in the app); initial amounts = owed before tracking, not in the balance |
+| `accounts` | id, name, initialBalance, sortOrder, archived | unique name (case ignored in the app); id 1 = main account (blank name = "Main account" in the app language, never archived or deleted); delete only when unused |
+
+Accounts: every transaction and repeating entry has an `accountId` (default 1, the main account:
+all rows from before 0.8.0). The main account's starting balance is the settings' initial balance
+(its row keeps 0); other accounts have their own `initialBalance`. The balance maths starts from
+the sum of all starting balances (`AppContainer.balanceStart`). An account's balance = starting
+balance + its counted rows − transfers out + transfers in, from the start date
+(`TxnDao.observeAccountNets`); all accounts add up to the total balance.
+A transfer is one row: `accountId` = from, `toAccountId` = to, `excluded` = 1, no category, loan or
+person. Being excluded keeps it out of the total balance, income, spending, budgets and stats.
 
 Lent / debt entries (`loan`): `LEND` (balance −, lent +), `LENT_REPAID` (balance +, lent −),
 `BORROW` (balance +, debt +), `DEBT_REPAID` (balance −, debt −). `type` is always the balance
@@ -86,7 +96,7 @@ you owe = initialDebt + borrowed − repaid (entries of any date, also before th
 
 Settings (DataStore): currency, initial balance + its date, onboarding done, backup file URI,
 last backup, auto backup, auto update check, last update check, reminder on / time / only-if-empty.
-One combined balance — no per-account split.
+The initial balance is the main account's; other accounts keep theirs in the `accounts` table.
 
 ## 4. Calculations (same as Excel)
 
@@ -120,12 +130,13 @@ Differences from Excel (intentional):
 
 | Screen | Content |
 |---|---|
-| Home | Balance, today, this month, lent & debt totals, budget warnings, recent transactions, Add button. Tap a row → edit; tap Today → day view; tap Lent & debt → people. |
+| Home | Balance (and each account's, with Transfer, when there are 2+), today, this month, lent & debt totals, budget warnings, recent transactions, Add button. Tap a row → edit; tap Today → day view; tap Lent & debt → people. |
 | Month | Header = Excel row 4 (Opening, Income, Spending, Net, Remaining), calendar with each day's spending, daily list with running balance, category breakdown with budgets. |
 | Year | 12-month table (= Summary A9:F23), annual totals, spending by category. Tap a month → Month. |
 | History | Search note / category / person / amount; filter by period, type (or lent / debt), category; count and totals of all matches. |
 | Day | Balance before / after, totals, by category, every transaction (own transfers too). |
-| Add / Edit | Spending / Income / Lent & debt, amount ("000" button), category (or kind + person, "New person"), date + time, note, "own transfer — not counted". Delete with undo. |
+| Add / Edit | Spending / Income / Lent & debt / Transfer (with 2+ accounts), amount ("000" button), category (or kind + person, "New person"; or from / to account), account (with 2+ accounts), date + time, note, "own transfer — not counted" (one account only, or to undo an old one). Delete with undo. |
+| Accounts | Total, each account's starting balance and balance now; add, rename, archive, delete if unused; Transfer. |
 | Lent & debt | Total lent / total debt, every person with what they owe / you owe; add person (name, owed before tracking). |
 | Person | Owes you / you owe with the breakdown, their entries, Add entry; edit, archive, delete if unused. |
 | Categories | Add / rename / color / budget / reorder / archive; delete if unused. |
@@ -156,6 +167,7 @@ Differences from Excel (intentional):
 | M4 | Lent & debt per person (initial amounts, lend / borrow / repay entries); DB migration 3→4, backup v3 | Done (v0.6.0) |
 | M4 | Optional daily reminder (inexact daily alarm, POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED) | Done (v0.5.0) |
 | M5 | Export XLSX in the template layout (formulas) + CSV | Done (v0.5.0) |
+| M6 | Accounts (main account = old data + initial balance), account per entry / repeating entry, transfers between accounts, History account filter; keyboard no longer covers form fields; DB migration 4→5, backup v4 | Done (v0.8.0) |
 | R1 | Review pass: stats read one period at a time, reliability fixes (auto backup, reminder, restore validation, double tap), shared UI components, saveable dialogs, tests for auto backup / update check / settings | Done (v0.5.2) |
 
 Tests: JVM unit tests (`./gradlew testDebugUnitTest`, run by CI) and device tests
@@ -169,6 +181,6 @@ Tests: JVM unit tests (`./gradlew testDebugUnitTest`, run by CI) and device test
 | 2 | Without a category | Counted in balance and totals; shown as "No category" |
 | 3 | Start | Fresh; user sets initial balance (+ date) in Settings / onboarding |
 | 4 | Distribution | Direct APK install (no Play Store review); GitHub Releases, fixed signing key |
-| 5 | Accounts | One combined balance |
+| 5 | Accounts | Optional (v0.8): one main account by default (UI unchanged); with more, each entry names its account and the balance is their sum. A transfer is one excluded row with from / to account, so no total, income or spending changes |
 | 6 | Permissions | INTERNET for the update check (GitHub only); POST_NOTIFICATIONS + RECEIVE_BOOT_COMPLETED for the optional daily reminder (v0.5). Build fails if a notification listener, SMS, accessibility, other permission or network use elsewhere is added |
 | 7 | Dependency injection | Manual `AppContainer`; the app is small enough that a framework would add more than it saves |

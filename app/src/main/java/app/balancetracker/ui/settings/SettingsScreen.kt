@@ -3,9 +3,11 @@ package app.balancetracker.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.balancetracker.R
+import app.balancetracker.ui.accounts.displayName
 import app.balancetracker.ui.appViewModel
 import app.balancetracker.ui.components.BackTopBar
 import app.balancetracker.ui.components.InitialBalanceForm
@@ -34,9 +37,16 @@ import app.balancetracker.ui.formatEpochDay
 import app.balancetracker.ui.formatVnd
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecurring: () -> Unit, onOpenLoans: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenCategories: () -> Unit,
+    onOpenRecurring: () -> Unit,
+    onOpenLoans: () -> Unit,
+    onOpenAccounts: () -> Unit,
+) {
     val vm = appViewModel { SettingsViewModel(it) }
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
     val s = settings ?: return
     var editBalance by remember { mutableStateOf(false) }
 
@@ -45,6 +55,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
             Modifier
                 .fillMaxSize()
                 .padding(padding)
+                // the keyboard (initial balance) must not cover the field being typed in
+                .consumeWindowInsets(padding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -59,6 +72,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
                         formatEpochDay(s.initialBalanceEpochDay),
                     ),
                 )
+                // With other accounts, this amount is the main account's only.
+                val main = accounts.firstOrNull { it.isMain }
+                if (main != null && accounts.size > 1) {
+                    Text(stringResource(R.string.settings_main_account_note, main.displayName), style = MaterialTheme.typography.bodySmall)
+                }
                 if (editBalance) {
                     InitialBalanceForm(s.initialBalance, s.initialBalanceEpochDay, stringResource(R.string.common_save)) { a, d ->
                         vm.setInitialBalance(a, d)
@@ -79,6 +97,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCategories: () -> Unit, onOpenRecur
 
             SectionCard(stringResource(R.string.settings_data)) {
                 listOf(
+                    R.string.settings_open_accounts to onOpenAccounts,
                     R.string.settings_open_categories to onOpenCategories,
                     R.string.settings_open_recurring to onOpenRecurring,
                     R.string.settings_open_loans to onOpenLoans,
