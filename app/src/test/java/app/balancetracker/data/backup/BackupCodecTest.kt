@@ -63,6 +63,16 @@ class BackupCodecTest {
     }
 
     @Test
+    fun running_balance_is_optional_in_existing_backup_format() {
+        val row = data.transactions.first().copy(balanceAfter = -450_000)
+        val backup = data.copy(transactions = listOf(row))
+        val json = JSONObject(BackupCodec.encode(backup))
+        assertEquals(backup, BackupCodec.decode(json.toString()))
+        json.getJSONArray("transactions").getJSONObject(0).remove("balanceAfter")
+        assertNull(BackupCodec.decode(json.toString()).transactions.single().balanceAfter)
+    }
+
+    @Test
     fun null_initial_balance_round_trips() {
         val d = data.copy(initialBalance = null)
         assertNull(BackupCodec.decode(BackupCodec.encode(d)).initialBalance)

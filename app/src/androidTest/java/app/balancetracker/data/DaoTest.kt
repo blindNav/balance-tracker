@@ -21,6 +21,7 @@ import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.escapeLike
 import app.balancetracker.data.db.transferTxn
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -137,6 +138,43 @@ class DaoTest {
         assertEquals(2, db.categoryDao().usage(3))
         assertEquals(2, db.categoryDao().usage(4))
         assertEquals(1, db.categoryDao().countSameName(TxType.EXPENSE, "FOOD", exceptId = 0))
+    }
+
+    @Test
+    fun running_balances_follow_backdating_timestamp_ties_delete_and_undo() = runBlocking {
+        val repo = TransactionsRepository(db, flowOf(BalanceStart(100_000, -1)))
+        val dao = db.txnDao()
+        suspend fun balances() = dao.rowsFrom(Long.MIN_VALUE).map { it.balanceAfter }
+        repo.rebuild()
+        repo.save(Txn(amount = 5_000, type = TxType.INCOME, timestamp = 2_000, categoryId = 1))
+        assertEquals(listOf(10_100_000L, 10_055_000L, 10_060_000L, 10_030_000L, 10_030_000L), balances())
+        val saved = dao.byId(5)!!
+        repo.save(saved.copy(timestamp = 5_000, amount = 20_000))
+        assertEquals(listOf(10_100_000L, 10_055_000L, 10_025_000L, 10_025_000L, 10_045_000L), balances())
+        repo.delete(dao.byId(5)!!)
+        assertEquals(listOf(10_100_000L, 10_055_000L, 10_025_000L, 10_025_000L), balances())
+        repo.insertAll(listOf(saved.copy(balanceAfter = -1)))
+        assertEquals(10_060_000L, dao.byId(5)!!.balanceAfter)
+        repo.delete(dao.byId(2)!!)
+        assertEquals(listOf(10_100_000L, 10_105_000L, 10_075_000L, 10_075_000L), balances())
+    }
+
+    @Test
+    fun replacing_or_deleting_a_loan_payment_updates_later_balances() = runBlocking {
+        val repo = TransactionsRepository(db, flowOf(BalanceStart(0, -1)))
+        val loans = BankLoansRepository(db, repo)
+        val loan = BankLoan(7, "Car", principal = 100_000, startEpochDay = 0, termMonths = 2,
+            method = RepaymentMethod.ANNUITY, firstDueEpochDay = 31)
+        db.bankLoanDao().insert(loan)
+        repo.rebuild()
+        loans.recordPayment(loan, 1, 2_500, 1, 50_000, 2_000, 500, null)
+        assertEquals(listOf(9_905_000L, 9_903_000L, 9_902_500L), loans.paymentRows(7, 1).map { it.balanceAfter })
+        assertEquals(9_872_500L, db.txnDao().byId(4)!!.balanceAfter)
+        loans.recordPayment(loan, 1, 3_500, 1, 55_000, 0, 0, null)
+        assertEquals(9_925_000L, db.txnDao().byId(3)!!.balanceAfter)
+        assertEquals(9_870_000L, db.txnDao().byId(4)!!.balanceAfter)
+        loans.deletePayment(7, 1)
+        assertEquals(9_925_000L, db.txnDao().byId(4)!!.balanceAfter)
     }
 
     @Test

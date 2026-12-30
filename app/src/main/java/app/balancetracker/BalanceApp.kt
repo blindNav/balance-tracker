@@ -16,6 +16,7 @@ import app.balancetracker.data.PeopleRepository
 import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.SettingsStore
 import app.balancetracker.data.Today
+import app.balancetracker.data.TransactionsRepository
 import app.balancetracker.data.backup.AutoBackup
 import app.balancetracker.data.backup.BackupCodec
 import app.balancetracker.data.backup.BackupRepository
@@ -107,7 +108,9 @@ class AppContainer(private val context: Context) {
         }
     }
 
-    val bankLoansRepo = BankLoansRepository(db)
+    val transactions = TransactionsRepository(db, settingsStore.balanceStart)
+    val bankLoansRepo = BankLoansRepository(db, transactions)
+    private val zone = MutableStateFlow(ZoneId.systemDefault())
 
     /** All bank loans (closed ones too), open ones first; shared like [categories]. */
     val bankLoans: SharedFlow<List<BankLoan>> = db.bankLoanDao().observeAll()
@@ -148,17 +151,17 @@ class AppContainer(private val context: Context) {
     suspend fun applyRecurringNow(): Int = recurringMutex.withLock {
         val today = LocalDate.now()
         val zone = ZoneId.systemDefault()
-        var added = 0
+        val added = mutableListOf<Txn>()
         db.withTransaction {
             for (r in db.recurringDao().getActive()) {
                 val due = RecurringPlanner.due(r, today, zone)
                 if (due.transactions.isEmpty()) continue
-                db.txnDao().insertAll(due.transactions)
+                added += due.transactions
                 db.recurringDao().update(r.copy(lastAddedMonth = due.lastAddedMonth))
-                added += due.transactions.size
             }
+            if (added.isNotEmpty()) transactions.insertAll(added)
         }
-        added
+        added.size
     }
 
     fun applyRecurring() = appScope.launch(Dispatchers.IO) { applyRecurringNow() }
@@ -169,6 +172,7 @@ class AppContainer(private val context: Context) {
      * Also re-arm the reminder if the time zone changed: the armed alarm points at the old hour.
      */
     fun onForeground() {
+        zone.value = ZoneId.systemDefault()
         today.refresh()
         applyRecurring()
         appScope.launch { Reminder.rescheduleIfZoneChanged(context, settingsStore.settings.first()) }
@@ -176,13 +180,13 @@ class AppContainer(private val context: Context) {
 
     /** Deletes [txn] and keeps it for [undoDelete]. */
     suspend fun deleteWithUndo(txn: Txn) {
-        db.txnDao().delete(txn)
+        transactions.delete(txn)
         lastDeleted.value = txn
     }
 
     /** Puts a deleted transaction back, with its old id. Does nothing if it is no longer the last one deleted. */
     fun undoDelete(txn: Txn) {
-        if (lastDeleted.compareAndSet(txn, null)) appScope.launch(Dispatchers.IO) { db.txnDao().insert(txn) }
+        if (lastDeleted.compareAndSet(txn, null)) appScope.launch(Dispatchers.IO) { transactions.insertAll(listOf(txn)) }
     }
 
     /** The "Undo" message for [txn] went away unused. */
@@ -248,6 +252,12 @@ class AppContainer(private val context: Context) {
             accountsRepo.ensureMain()
             // At start and at every new day (also at midnight while the app stays open).
             today.date.collect { applyRecurringNow() }
+        }
+        // The first emission also fills older rows after a database upgrade.
+        appScope.launch {
+            combine(balanceStart, zone) { start, zone -> start.initialBalance to start.startMillis(zone) }
+                .distinctUntilChanged()
+                .collect { transactions.rebuild() }
         }
         appScope.launch { autoBackup.run() }
         keepReminderScheduled()

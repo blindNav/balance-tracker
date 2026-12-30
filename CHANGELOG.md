@@ -3,6 +3,16 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.10.0 — 2026-12-30
+
+- **Balance after** shows the total across all accounts after each transaction in Home, History,
+  Day and a person's entries. Transfers and excluded entries show the unchanged total.
+- The app fills in older transactions automatically on upgrade and restore. Editing, backdating,
+  deleting or undoing a transaction updates the balances that follow it. Changes to starting
+  balances or the tracking date also update the history. Entries before tracking began stay blank.
+- CSV and Excel transaction lists include a running balance column. Database version 7 adds
+  `balanceAfter`. Backup version 5 remains compatible with older files.
+
 ## 0.9.0 — 2026-12-21
 
 - **Bank loans**: Settings → Bank loans (and a Home card once you have one). Add a loan from a bank

@@ -152,6 +152,8 @@ data class Txn(
     val loanPart: BankLoanPart? = null,
     /** The installment of the loan's schedule this row pays (1 = first); null for money received. */
     val installmentNo: Int? = null,
+    /** Total across all accounts after this row in timestamp/id order. Null outside the tracked period. */
+    val balanceAfter: Long? = null,
 ) {
     val isTransfer: Boolean get() = toAccountId != null
 }

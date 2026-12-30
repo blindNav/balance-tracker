@@ -104,5 +104,6 @@
     <string name="comp_budget_used_over">%1$d%% of budget %2$s — over by %3$s</string>
     <string name="comp_not_counted_own_transfer">Not counted (own transfer)</string>
     <!-- Under a lent / debt entry -->
+    <string name="comp_balance_after">Balance after: %1$s</string>
     <string name="comp_balance_only">Balance only — not income or spending</string>
 </resources>

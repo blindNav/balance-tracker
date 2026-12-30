@@ -48,6 +48,7 @@ class BackupFormatException(val reason: Reason, message: String, cause: Throwabl
  * v3 (app 0.6): + people, lent / debt entries (transaction "loan" + "personId").
  * v4 (app 0.8): + accounts, transaction / repeating "accountId", transfers ("toAccountId").
  * v5 (app 0.9): + bank loans and their rates, transaction "bankLoanId" / "loanPart" / "installmentNo".
+ * The optional balanceAfter is derived on restore, so older v5 readers can safely ignore it.
  */
 object BackupCodec {
     const val FORMAT = "balance-tracker-backup"
@@ -112,6 +113,7 @@ object BackupCodec {
                             .put("bankLoanId", t.bankLoanId ?: JSONObject.NULL)
                             .put("loanPart", t.loanPart?.name ?: JSONObject.NULL)
                             .put("installmentNo", t.installmentNo ?: JSONObject.NULL)
+                            .put("balanceAfter", t.balanceAfter ?: JSONObject.NULL)
                     },
                 ),
             )
@@ -323,6 +325,7 @@ object BackupCodec {
                 toAccountId = toAccountId,
                 bankLoanId = bankLoanId,
                 loanPart = loanPart,
+                balanceAfter = o.optLongOrNull("balanceAfter"),
                 installmentNo = if (bankLoanId == null || loanPart == BankLoanPart.DISBURSEMENT) null else o.optIntOrNull("installmentNo"),
             ).let { t ->
                 // a transfer is never counted in the totals and has no category

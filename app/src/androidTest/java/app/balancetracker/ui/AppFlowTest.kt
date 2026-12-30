@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isNotSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +29,7 @@ import app.balancetracker.appContainer
 import app.balancetracker.data.SeedCategories
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
+import app.balancetracker.data.db.Txn
 import app.balancetracker.data.recurring.monthIndex
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -177,11 +179,16 @@ class AppFlowTest {
         waitFor("Amount (VND)")
         field("Amount (VND)").performTextInput("50000")
         click("Food")
-        click("Cash")
+        // During navigation, the outgoing Home card can also contain "Cash". Pick the account chip.
+        rule.onNode(hasText("Cash") and isNotSelected()).performScrollTo().performClick()
+        waitFor("Balance now: 500.000 ₫")
         click("Save")
         waitFor("5.105.000 ₫") // total − 50.000
         waitFor("450.000 ₫") // Cash
         rule.onNodeWithText("Main account").assertExists()
+        // Adding Cash raised the opening total. The transfer itself left the total unchanged.
+        val rows = runBlocking { container.db.txnDao().getAll() }
+        assertEquals(listOf(5_155_000L, 5_155_000L, 5_105_000L), rows.map { it.balanceAfter })
     }
 
     /**
@@ -269,6 +276,7 @@ class AppFlowTest {
         field("Search note, category, person or amount").performTextInput("45.000")
         waitFor("1 transaction")
         rule.onNodeWithText("-45.000 ₫").assertExists()
+        rule.onNodeWithText("Balance after: 4.955.000 ₫").assertExists()
     }
 
     /**
@@ -308,12 +316,26 @@ class AppFlowTest {
         waitFor("4.955.000 ₫")
     }
 
+    @Test
+    fun restore_fills_missing_balances_even_if_settings_are_unchanged() = runBlocking {
+        container.settingsStore.setInitialBalance(5_000, -1)
+        val data = container.backup.snapshot().copy(
+            transactions = listOf(
+                Txn(1, 100, TxType.EXPENSE, 1, null),
+                Txn(2, 20, TxType.INCOME, 2, null, balanceAfter = 123),
+            ),
+        )
+        container.backup.restore(data)
+        assertEquals(listOf(4_900L, 4_920L), container.db.txnDao().getAll().map { it.balanceAfter })
+    }
+
     /** The process can stay alive for days: a repeating transaction that became due is added on return. */
     @Test
     fun repeating_transaction_is_added_when_the_app_comes_back_to_the_foreground() {
         fun notes() = runBlocking { container.db.txnDao().getAll() }.map { it.note }
         scenario!!.moveToState(Lifecycle.State.CREATED) // in the background, still running
         runBlocking {
+            container.settingsStore.setInitialBalance(50_000, 0)
             container.db.recurringDao().insert(
                 // day 1 of this month: due on any day the test runs
                 Recurring(amount = 10_000_000, type = TxType.INCOME, categoryId = null, note = "Salary", dayOfMonth = 1, startMonth = YearMonth.now().monthIndex()),
@@ -325,6 +347,7 @@ class AppFlowTest {
         val deadline = SystemClock.uptimeMillis() + 5_000
         while (notes().isEmpty() && SystemClock.uptimeMillis() < deadline) Thread.sleep(50)
         assertEquals(listOf<String?>("Salary"), notes())
+        assertEquals(10_050_000L, runBlocking { container.db.txnDao().getAll().single().balanceAfter })
     }
 
     /** Rotation recreates the activity: an open category dialog and what was typed in it stay. */

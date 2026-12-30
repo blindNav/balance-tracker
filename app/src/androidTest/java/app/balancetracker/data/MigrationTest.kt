@@ -6,11 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.data.db.ALL_MIGRATIONS
 import app.balancetracker.data.db.AppDatabase
-import app.balancetracker.data.db.MIGRATION_2_3
-import app.balancetracker.data.db.MIGRATION_3_4
-import app.balancetracker.data.db.MIGRATION_4_5
-import app.balancetracker.data.db.MIGRATION_5_6
 import app.balancetracker.data.db.MAIN_ACCOUNT_ID
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -73,14 +70,14 @@ class MigrationTest {
     @Test
     fun v2_to_current() {
         insertSample(2)
-        helper.runMigrationsAndValidate(name, CURRENT, true, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).close()
+        helper.runMigrationsAndValidate(name, CURRENT, true, *ALL_MIGRATIONS).close()
         checkWithRoom()
     }
 
     @Test
     fun v3_to_current() {
         insertSample(3)
-        helper.runMigrationsAndValidate(name, CURRENT, true, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).close()
+        helper.runMigrationsAndValidate(name, CURRENT, true, *ALL_MIGRATIONS).close()
         checkWithRoom()
     }
 
@@ -89,7 +86,7 @@ class MigrationTest {
         insertSample(4) { db ->
             db.execSQL("INSERT INTO recurring (id, amount, type, categoryId, dayOfMonth, startMonth, active) VALUES (2, 99000, 'EXPENSE', 3, 5, 24312, 1)")
         }
-        helper.runMigrationsAndValidate(name, CURRENT, true, MIGRATION_4_5, MIGRATION_5_6).close()
+        helper.runMigrationsAndValidate(name, CURRENT, true, *ALL_MIGRATIONS).close()
         checkWithRoom(recurring = 1)
         runBlocking {
             val db = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
@@ -110,7 +107,7 @@ class MigrationTest {
                     "VALUES (2, 200000, 'EXPENSE', 1765000000001, NULL, NULL, 1, 1, 2)",
             )
         }
-        helper.runMigrationsAndValidate(name, CURRENT, true, MIGRATION_5_6).close()
+        helper.runMigrationsAndValidate(name, CURRENT, true, *ALL_MIGRATIONS).close()
         runBlocking {
             val db = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
             try {
@@ -125,7 +122,34 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun v6_to_current_backfills_existing_rows_using_settings_and_accounts() {
+        insertSample(6) { db ->
+            db.execSQL("INSERT INTO accounts (id, name, initialBalance, sortOrder, archived) VALUES (1, '', 0, 0, 0), (2, 'Cash', 500000, 1, 0)")
+            db.execSQL(
+                "INSERT INTO transactions (id, amount, type, timestamp, excluded, accountId, toAccountId) " +
+                    "VALUES (2, 200000, 'EXPENSE', 1765000000000, 1, 1, 2), (3, 10000, 'INCOME', 1764999999999, 0, 2, NULL)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, CURRENT, true, *ALL_MIGRATIONS).close()
+        runBlocking {
+            val db = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).build()
+            try {
+                val repo = TransactionsRepository(db, flowOf(BalanceStart(100_000, 20_000)))
+                assertNull(db.txnDao().byId(1)!!.balanceAfter)
+                repo.rebuild()
+                repo.rebuild()
+                val rows = db.txnDao().getAll()
+                assertEquals(listOf(565_000L, 565_000L, 610_000L), rows.map { it.balanceAfter })
+                assertEquals("pho", rows.first().note)
+                assertEquals(2L, rows[1].toAccountId)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
     private companion object {
-        const val CURRENT = 6
+        const val CURRENT = 7
     }
 }

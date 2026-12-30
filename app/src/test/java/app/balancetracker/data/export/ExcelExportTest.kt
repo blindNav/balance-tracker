@@ -31,7 +31,7 @@ class ExcelExportTest {
 
     private val txns = listOf(
         tx("2026-02-01", 10_000_000, TxType.INCOME, cat = 1),
-        tx("2026-02-02", 50_000, cat = 3),
+        tx("2026-02-02", 50_000, cat = 3).copy(balanceAfter = 10_950_000),
         tx("2026-02-02", 30_000, cat = 4),
         tx("2026-02-14", 500_000, TxType.INCOME, cat = 2),
         tx("2026-02-20", 70_000, cat = null),
@@ -129,13 +129,17 @@ class ExcelExportTest {
         val tx = c.getValue("Transactions")
         assertEquals("2026-01-10", tx.getValue("A2").second)
         assertEquals("no (before start date)", tx.getValue("G2").second)
+        assertEquals("Running balance", tx.getValue("H1").second)
+        assertTrue("H2" !in tx)
+        assertEquals("10950000", tx.getValue("H4").second)
+        assertEquals("10950000", cells(export(accounts = accounts)).getValue("Transactions").getValue("I4").second)
         assertTrue(tx.values.any { it.second == "no (own transfer)" })
 
         val csv = CsvExport.build(txns, categories, zone, accounts = accounts)
-        assertTrue(csv.startsWith("\uFEFFdate,time,type,category,amount,note,counted,person,account,to account\r\n"))
+        assertTrue(csv.startsWith("\uFEFFdate,time,type,category,amount,note,counted,person,account,to account,running balance\r\n"))
         // every row names its account (entries from before accounts: the main one)
-        assertTrue(csv.contains("2026-02-02,10:00,spending,Food,-50000,\"n,\"\"q\"\"\",yes,,Main account,\r\n"))
-        assertTrue(csv.contains("2026-02-21,10:00,spending,Food,-9999,\"n,\"\"q\"\"\",no,,Main account,\r\n"))
+        assertTrue(csv.contains("2026-02-02,10:00,spending,Food,-50000,\"n,\"\"q\"\"\",yes,,Main account,,10950000\r\n"))
+        assertTrue(csv.contains("2026-02-21,10:00,spending,Food,-9999,\"n,\"\"q\"\"\",no,,Main account,,\r\n"))
     }
 
     private val people = listOf(Person(1, "Chi"))
@@ -166,7 +170,7 @@ class ExcelExportTest {
         assertTrue(tx.contains("Transfer") && tx.contains("Main account → Cash") && tx.contains("no (transfer)") && tx.contains("Account"))
 
         val csv = CsvExport.build(rows, categories, zone, accounts = accounts)
-        assertTrue(csv.contains("2026-02-03,10:00,transfer,,700000,ATM,no,,Main account,Cash\r\n"))
+        assertTrue(csv.contains("2026-02-03,10:00,transfer,,700000,ATM,no,,Main account,Cash,\r\n"))
     }
 
     private fun loan(date: String, amount: Long, kind: LoanKind) =
@@ -205,7 +209,7 @@ class ExcelExportTest {
         val tx = c.getValue("Transactions").values.map { it.second }
         assertTrue(tx.contains("Lent") && tx.contains("Borrowed") && tx.contains("Chi") && tx.contains("balance only"))
         val csv = CsvExport.build(rows, categories, zone, people, accounts = accounts)
-        assertTrue(csv.contains("2026-02-02,10:00,lent,,-500000,\"n,\"\"q\"\"\",yes,Chi,Main account,\r\n"))
+        assertTrue(csv.contains("2026-02-02,10:00,lent,,-500000,\"n,\"\"q\"\"\",yes,Chi,Main account,,\r\n"))
     }
 
     /** Sheet names are part of the formulas ('Tháng 1'!P4): other names must still add up. */
@@ -236,7 +240,7 @@ class ExcelExportTest {
         assertTrue(c.getValue("Giao dịch").values.any { it.second == "Cho vay" })
 
         val csv = CsvExport.build(rows, categories, zone, people, vi)
-        assertTrue(csv.startsWith("\uFEFFdate,time,loại,category,amount,note,counted,person,account,to account\r\n"))
+        assertTrue(csv.startsWith("\uFEFFdate,time,loại,category,amount,note,counted,person,account,to account,running balance\r\n"))
         assertTrue(csv.contains(",cho vay,,-500000,"))
         assertTrue(csv.contains(",có,Chi,"))
     }

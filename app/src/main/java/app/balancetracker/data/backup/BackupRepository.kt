@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.room.withTransaction
+import app.balancetracker.data.BalanceStart
 import app.balancetracker.data.SettingsStore
 import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.MAIN_ACCOUNT_ID
+import app.balancetracker.data.recalculateBalances
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -103,6 +105,7 @@ class BackupRepository(
                 db.bankLoanDao().insertAllKeepIds(data.bankLoans)
                 db.bankLoanDao().insertRates(data.bankLoanRates)
                 db.txnDao().insertAll(data.transactions)
+                db.recalculateBalances(BalanceStart(data.initialBalance, data.initialBalanceEpochDay))
                 db.recurringDao().insertAll(data.recurring)
             }
         }

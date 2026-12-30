@@ -85,8 +85,17 @@ private const val SEARCH_FROM_WHERE = """
  */
 fun escapeLike(text: String): String = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
+/** Partial update so recalculation never changes a transaction's other fields. */
+data class TxnBalance(val id: Long, val balanceAfter: Long?)
+
 @Dao
 interface TxnDao {
+    @Update(entity = Txn::class)
+    suspend fun updateBalances(changes: List<TxnBalance>)
+
+    @Query("SELECT * FROM transactions WHERE timestamp >= :fromMillis ORDER BY timestamp, id")
+    suspend fun rowsFrom(fromMillis: Long): List<Txn>
+
     @Insert
     suspend fun insert(txn: Txn): Long
 

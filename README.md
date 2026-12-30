@@ -9,10 +9,14 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.9.0)
+## Features (v0.10.0)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
+- **Balance after** shows the total across all accounts immediately after each transaction.
+  The app fills in older entries automatically on upgrade and restore. It recalculates later
+  balances when entries change, using the transaction time and then the entry ID. Entries
+  before the tracking start date have no recorded balance.
 - Tabs: **Home** (balance, today, this month, recent), **Month** (= Excel month sheet + a calendar
   with each day's spending), **Year** (= Excel Summary).
 - **Day view**: balance before / after, spending by category and every transaction of any day.
@@ -36,6 +40,7 @@ Full design: [PLAN.md](PLAN.md).
   spending category with a warning on Home when over.
 - **Repeating transactions** (Settings): salary, rent, subscriptions added on their day each month.
 - **Export** (Settings): one year as `.xlsx` in the Excel file's layout (with formulas), or all as `.csv`.
+  Both transaction lists include the running balance.
 - **Daily reminder** (Settings, off by default).
 - **Backup to Google Drive** (Settings): one JSON file via the system file picker; "Back up now",
   optional auto backup, "Restore from file" (also in onboarding).

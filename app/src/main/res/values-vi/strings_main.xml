@@ -73,5 +73,6 @@
     <string name="comp_budget_used">Đã dùng %1$d%% ngân sách %2$s</string>
     <string name="comp_budget_used_over">Đã dùng %1$d%% ngân sách %2$s — vượt %3$s</string>
     <string name="comp_not_counted_own_transfer">Không tính (chuyển giữa tài khoản của tôi)</string>
+    <string name="comp_balance_after">Số dư sau giao dịch: %1$s</string>
     <string name="comp_balance_only">Chỉ tính vào số dư — không phải thu nhập hay chi tiêu</string>
 </resources>

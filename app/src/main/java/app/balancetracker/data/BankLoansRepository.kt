@@ -31,7 +31,7 @@ enum class LoanReceived {
  * saved together: principal ("I paid back": balance down, not spending), interest and a fee
  * (spending in the loan's category).
  */
-class BankLoansRepository(private val db: AppDatabase) {
+class BankLoansRepository(private val db: AppDatabase, private val transactions: TransactionsRepository) {
     private val dao = db.bankLoanDao()
     private val txnDao = db.txnDao()
 
@@ -89,9 +89,9 @@ class BankLoansRepository(private val db: AppDatabase) {
                 bankLoanId = id,
                 loanPart = BankLoanPart.DISBURSEMENT,
             )
-            if (disbursement == null) txnDao.insert(row) else txnDao.update(row)
+            transactions.save(row)
         } else if (disbursement != null) {
-            txnDao.delete(disbursement)
+            transactions.delete(disbursement)
         }
         SaveResult.Saved(id)
     }
@@ -118,12 +118,12 @@ class BankLoansRepository(private val db: AppDatabase) {
         interest: Long,
         fee: Long,
         note: String?,
-    ) = db.withTransaction {
-        txnDao.deleteInstallment(loan.id, no)
+    ) {
         val parts = listOf(BankLoanPart.PRINCIPAL to principal, BankLoanPart.INTEREST to interest, BankLoanPart.FEE to fee)
             .filter { it.second > 0 }
         val cleanNote = note?.trim()?.ifEmpty { null }
-        txnDao.insertAll(
+        transactions.replaceLoanRows(
+            loan.id, no,
             parts.mapIndexed { i, (part, amount) ->
                 Txn(
                     amount = amount,
@@ -144,7 +144,7 @@ class BankLoansRepository(private val db: AppDatabase) {
     /** The rows recorded for installment [no] (empty = not paid yet). */
     suspend fun paymentRows(loanId: Long, no: Int): List<Txn> = txnDao.bankLoanRows(loanId).filter { it.installmentNo == no }
 
-    suspend fun deletePayment(loanId: Long, no: Int) = txnDao.deleteInstallment(loanId, no)
+    suspend fun deletePayment(loanId: Long, no: Int) = transactions.replaceLoanRows(loanId, no)
 
     suspend fun setClosed(loan: BankLoan, closed: Boolean) = dao.update(loan.copy(closed = closed))
 
@@ -153,7 +153,7 @@ class BankLoansRepository(private val db: AppDatabase) {
 
     /** Deletes the loan, its rates and every row of it. */
     suspend fun delete(loan: BankLoan) = db.withTransaction {
-        txnDao.deleteBankLoanRows(loan.id)
+        transactions.replaceLoanRows(loan.id, installment = null)
         dao.deleteRatesOf(loan.id)
         dao.delete(loan)
     }

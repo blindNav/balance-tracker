@@ -91,7 +91,7 @@ class TxnEditViewModel(private val c: AppContainer, private val id: Long?) : Vie
         if (finishing) return
         finishing = true
         viewModelScope.launch {
-            if (txn.id == 0L) dao.insert(txn) else dao.update(txn)
+            c.transactions.save(txn)
             onDone()
         }
     }

@@ -240,7 +240,7 @@ object ExcelExport {
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
         val accountNames = accounts.associate { it.id to labels.accountName(it) }
         val txHeader = listOf(labels.date, labels.time, labels.type, labels.categoryOrPerson, labels.amount, labels.note, labels.counted) +
-            if (accounts.isEmpty()) emptyList() else listOf(labels.account)
+            listOfNotNull(labels.account.takeIf { accounts.isNotEmpty() }, labels.runningBalance)
         txHeader.forEachIndexed { c, t -> txSheet.set(c, 1, Text(t, Style.BOLD)) }
         val countedIds = countedRows.map { it.id }.toSet()
         yearTransactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEachIndexed { i, t ->
@@ -280,8 +280,9 @@ object ExcelExport {
                 ),
             )
             if (accounts.isNotEmpty()) txSheet.set(7, row, Text(labels.accountOrUnknown(accountNames, t.accountId)))
+            t.balanceAfter?.let { txSheet.set(txHeader.lastIndex, row, Num(it)) }
         }
-        listOf(12.0, 8.0, 10.0, 22.0, 14.0, 40.0, 20.0, 18.0).forEachIndexed { c, w -> txSheet.width(c, w) }
+        listOf(12.0, 8.0, 10.0, 22.0, 14.0, 40.0, 20.0, 18.0, 18.0).forEachIndexed { c, w -> txSheet.width(c, w) }
         return wb
     }
 }
@@ -289,7 +290,7 @@ object ExcelExport {
 /**
  * All transactions as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly). Lent / debt entries
  * have their kind as type, no category and the person (or bank loan) in the person column. Every row names its
- * account; a transfer also the account it goes to (last column). Column names and the
+ * account; a transfer also the account it goes to. The last column holds the running balance. Column names and the
  * type / counted values are [labels] in lower case.
  */
 object CsvExport {
@@ -311,7 +312,7 @@ object CsvExport {
         return buildString {
             append('\uFEFF')
             append(
-                listOf(labels.date, labels.time, labels.type, labels.category, labels.amount, labels.note, labels.counted, labels.person, labels.account, labels.toAccount)
+                listOf(labels.date, labels.time, labels.type, labels.category, labels.amount, labels.note, labels.counted, labels.person, labels.account, labels.toAccount, labels.runningBalance)
                     .joinToString(",") { quote(it.lowercase()) } + "\r\n",
             )
             transactions.sortedWith(compareBy({ it.timestamp }, { it.id })).forEach { t ->
@@ -334,6 +335,7 @@ object CsvExport {
                         t.bankLoanId?.let(loanNames::get) ?: t.personId?.let(personNames::get) ?: "",
                         labels.accountOrUnknown(accountNames, t.accountId),
                         t.toAccountId?.let { labels.accountOrUnknown(accountNames, it) } ?: "",
+                        t.balanceAfter?.toString() ?: "",
                     ).joinToString(",") { quote(it) },
                 )
                 append("\r\n")

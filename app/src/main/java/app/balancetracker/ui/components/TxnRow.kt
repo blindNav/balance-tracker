@@ -100,6 +100,13 @@ fun TxnRow(
         supportingContent = {
             Column {
                 Text(formatDateTime(txn.timestamp))
+                txn.balanceAfter?.let {
+                    Text(
+                        stringResource(R.string.comp_balance_after, formatVnd(it)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (bankLoanId != null) Text(loanRowPart(txn))
                 when {
                     to != null -> Text(stringResource(R.string.comp_transfer_accounts, accountName(accounts, txn.accountId), accountName(accounts, to)))
