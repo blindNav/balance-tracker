@@ -22,9 +22,9 @@
     <string name="accounts_main_note">The main account: entries from before you added accounts belong to it. Its starting balance is the initial balance in Settings. It cannot be archived or deleted.</string>
     <string name="accounts_archived_hint">Archived — hidden when adding</string>
     <string name="accounts_delete_title">Delete \"%1$s\"?</string>
-    <string name="accounts_delete_text">Only possible when no entry uses it. This cannot be undone.</string>
+    <string name="accounts_delete_text">Only possible when no entry or bank loan uses it. This cannot be undone.</string>
     <string name="accounts_name_taken">\"%1$s\" already exists</string>
-    <string name="accounts_in_use">\"%1$s\" has entries — archive it instead</string>
+    <string name="accounts_in_use">\"%1$s\" is used by entries or a bank loan — archive it instead</string>
     <string name="accounts_need_two">Add a second account to transfer money between accounts.</string>
 
     <!-- Entry form -->

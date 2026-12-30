@@ -114,7 +114,10 @@ fun TxnRow(
                 }
                 if (!txn.note.isNullOrBlank()) Text(txn.note, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (txn.excluded && to == null) Text(stringResource(R.string.comp_not_counted_own_transfer), color = MaterialTheme.colorScheme.outline)
-                if (loan != null && !txn.excluded) Text(stringResource(R.string.comp_balance_only), color = MaterialTheme.colorScheme.outline)
+                // only rows before the start date have no balance once an initial balance is set
+                if (!txn.excluded && txn.balanceAfter == null) {
+                    Text(stringResource(R.string.comp_before_start), color = MaterialTheme.colorScheme.outline)
+                } else if (loan != null && !txn.excluded) Text(stringResource(R.string.comp_balance_only), color = MaterialTheme.colorScheme.outline)
             }
         },
         trailingContent = {

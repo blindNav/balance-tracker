@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -43,14 +44,23 @@ data class HistoryFilter(
     /** Entries of one account (transfers to it too); null = any. */
     val accountId: Long? = null,
     val period: Period = Period.ALL,
-)
+) {
+    /**
+     * Without an account or category that no longer exists (deleted, or replaced by a restore): the
+     * screen has no chip to turn it off. With one account there is no account filter at all.
+     */
+    fun onlyExisting(accountIds: Set<Long>, categoryIds: Set<Long>): HistoryFilter = copy(
+        accountId = accountId?.takeIf { accountIds.size > 1 && it in accountIds },
+        categoryId = categoryId?.takeIf { it in categoryIds },
+    )
+}
 
 data class HistoryResult(
     /** The newest matches, at most [HistoryViewModel.LIMIT]. */
     val items: List<Txn>,
     /** How many transactions match, including the ones not in [items]. */
     val count: Int,
-    /** Totals of every match; own transfers (excluded) are not counted. */
+    /** Totals of every match; own transfers (excluded) and rows before the start date are not counted. */
     val spending: Long,
     val income: Long,
 ) {
@@ -67,16 +77,25 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
     /** Applied to the current filter, so two quick taps never undo each other. */
     fun update(transform: (HistoryFilter) -> HistoryFilter) = _filter.update(transform)
 
+    init {
+        // both lists emit only once they are loaded, so a valid choice is never cleared
+        viewModelScope.launch {
+            combine(c.accounts, c.categories) { a, cats -> a.map { it.id }.toSet() to cats.map { it.id }.toSet() }
+                .collect { (accountIds, categoryIds) -> update { it.onlyExisting(accountIds, categoryIds) } }
+        }
+    }
+
     // The date is an input too: "This month" must move on when the month changes while the app is open.
-    val result: StateFlow<HistoryResult?> = combine(_filter.debounce(150), c.today.date) { f, today -> f to today }
-        .flatMapLatest { (f, today) ->
+    val result: StateFlow<HistoryResult?> = combine(_filter.debounce(150), c.today.date, c.balanceStart, ::Triple)
+        .flatMapLatest { (f, today, start) ->
             val (from, to) = range(f.period, today)
+            val countedFrom = start.countedFrom(Long.MIN_VALUE, ZoneId.systemDefault())
             val typed = f.text.trim()
             val digits = typed.filter(Char::isDigit).takeIf { it.length >= 2 && typed.all { ch -> ch.isDigit() || ch == '.' || ch == ',' } } ?: ""
             val text = if (digits.isNotEmpty()) "" else escapeLike(typed)
             combine(
                 dao.search(text, digits, f.type, f.loans, f.categoryId, f.accountId, from, to, LIMIT),
-                dao.searchTotals(text, digits, f.type, f.loans, f.categoryId, f.accountId, from, to),
+                dao.searchTotals(text, digits, f.type, f.loans, f.categoryId, f.accountId, from, to, countedFrom),
             ) { rows, all -> HistoryResult(rows, all.rowCount, spending = all.expense, income = all.income) }
         }
         .stateIn(viewModelScope, whileSubscribed, null)

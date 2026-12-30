@@ -22,4 +22,16 @@ class BalanceStartTest {
         ).balanceStart().toList()
         assertEquals(listOf(BalanceStart(1, 20_000), BalanceStart(2, 20_000), BalanceStart(2, 20_001)), out)
     }
+
+    /** Tracking from December 10: December counts from the 10th, January as a whole. */
+    @Test
+    fun a_period_counts_from_the_later_of_its_start_and_the_start_date() {
+        val zone = java.time.ZoneOffset.UTC
+        fun ms(date: String) = java.time.LocalDate.parse(date).startMillis(zone)
+        val start = BalanceStart(0, java.time.LocalDate.parse("2026-12-10").toEpochDay())
+        assertEquals(ms("2026-12-10"), start.countedFrom(ms("2026-12-01"), zone))
+        assertEquals(ms("2027-01-01"), start.countedFrom(ms("2027-01-01"), zone))
+        assertEquals(ms("2026-12-10"), start.countedFrom(Long.MIN_VALUE, zone))
+        assertEquals(ms("2026-12-01"), start.copy(initialBalance = null).countedFrom(ms("2026-12-01"), zone))
+    }
 }

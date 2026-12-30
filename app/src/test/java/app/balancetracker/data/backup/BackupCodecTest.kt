@@ -14,12 +14,15 @@ import app.balancetracker.data.db.RepaymentMethod
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.transferTxn
+import app.balancetracker.data.recurring.RECURRING_START_MONTHS
+import app.balancetracker.data.recurring.monthIndex
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.json.JSONObject
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.File
+import java.time.YearMonth
 
 class BackupCodecTest {
 
@@ -50,7 +53,8 @@ class BackupCodecTest {
     }
 
     /**
-     * A table added to the database must also go into the backup file and be watched by auto backup.
+     * A table added to the database must also go into the backup file and be watched by auto backup,
+     * or be named as derived data.
      * Unit tests run with the module directory (app/) as working directory.
      */
     @Test
@@ -59,7 +63,7 @@ class BackupCodecTest {
             .maxBy { it.nameWithoutExtension.toInt() }
         val entities = JSONObject(newest.readText()).getJSONObject("database").getJSONArray("entities")
         val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }
-        assertEquals("schema ${newest.name}", tables.toSet(), BackupCodec.TABLES.toSet())
+        assertEquals("schema ${newest.name}", tables.toSet(), (BackupCodec.TABLES + BackupCodec.DERIVED_TABLES).toSet())
     }
 
     @Test
@@ -116,6 +120,23 @@ class BackupCodecTest {
     }
 
     /** A damaged repeating entry must not reach the planner, which would add a row for every month since its start. */
+    /** Every first month the date picker offers can be restored, also of a paused entry (it used to be 2000 on). */
+    @Test
+    fun repeating_entries_round_trip_at_both_ends_of_the_date_range() {
+        val rule = data.recurring.first()
+        val rules = listOf(YearMonth.of(1900, 1), YearMonth.of(1999, 12), YearMonth.of(2100, 12)).flatMapIndexed { i, month ->
+            listOf(true, false).mapIndexed { j, active ->
+                rule.copy(id = 10L + i * 2 + j, startMonth = month.monthIndex(), lastAddedMonth = null, active = active)
+            }
+        }
+        assertEquals(rules, BackupCodec.decode(BackupCodec.encode(data.copy(recurring = rules))).recurring)
+        for (bad in listOf(RECURRING_START_MONTHS.first - 1, RECURRING_START_MONTHS.last + 1)) {
+            assertThrows(BackupFormatException::class.java) {
+                BackupCodec.decode(BackupCodec.encode(data.copy(recurring = listOf(rule.copy(startMonth = bad)))))
+            }
+        }
+    }
+
     @Test
     fun rejects_bad_repeating_entries() {
         fun withRecurring(r: Recurring) = BackupCodec.encode(data.copy(recurring = listOf(r)))

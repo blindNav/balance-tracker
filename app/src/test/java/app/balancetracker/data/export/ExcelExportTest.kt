@@ -139,6 +139,11 @@ class ExcelExportTest {
         assertTrue(csv.startsWith("\uFEFFdate,time,type,category,amount,note,counted,person,account,to account,running balance\r\n"))
         // every row names its account (entries from before accounts: the main one)
         assertTrue(csv.contains("2026-02-02,10:00,spending,Food,-50000,\"n,\"\"q\"\"\",yes,,Main account,,10950000\r\n"))
+        // days before the start date are listed but not counted, as in the Excel export
+        assertTrue(csv.contains("\r\n2026-01-10,") && Regex("2026-01-10,.*,yes,").containsMatchIn(csv))
+        val fromStart = CsvExport.build(txns, categories, zone, accounts = accounts, countedFromMillis = LocalDateTime.parse("2026-02-01T00:00").toInstant(zone).toEpochMilli())
+        assertTrue(Regex("2026-01-10,.*,no,").containsMatchIn(fromStart))
+        assertTrue(fromStart.contains("2026-02-02,10:00,spending,Food,-50000,\"n,\"\"q\"\"\",yes,"))
         assertTrue(csv.contains("2026-02-21,10:00,spending,Food,-9999,\"n,\"\"q\"\"\",no,,Main account,,\r\n"))
     }
 

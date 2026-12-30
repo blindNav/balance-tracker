@@ -137,8 +137,10 @@ class MigrationTest {
             try {
                 val repo = TransactionsRepository(db, flowOf(BalanceStart(100_000, 20_000)))
                 assertNull(db.txnDao().byId(1)!!.balanceAfter)
+                assertNull(db.txnDao().balanceState())
                 repo.rebuild()
                 repo.rebuild()
+                assertEquals(600_000L, db.txnDao().balanceState()!!.opening)
                 val rows = db.txnDao().getAll()
                 assertEquals(listOf(565_000L, 565_000L, 610_000L), rows.map { it.balanceAfter })
                 assertEquals("pho", rows.first().note)
@@ -149,7 +151,26 @@ class MigrationTest {
         }
     }
 
+    /** 0.10.0 already has balances, maybe from settings changed since: the first start works them all out again. */
+    @Test
+    fun v7_to_current_recalculates_once() {
+        insertSample(7) { db ->
+            db.execSQL("INSERT INTO accounts (id, name, initialBalance, sortOrder, archived) VALUES (1, '', 0, 0, 0)")
+            db.execSQL("UPDATE transactions SET balanceAfter = 123")
+        }
+        helper.runMigrationsAndValidate(name, CURRENT, true, *ALL_MIGRATIONS).close()
+        runBlocking {
+            val db = Room.databaseBuilder(instrumentation.targetContext, AppDatabase::class.java, name).build()
+            try {
+                TransactionsRepository(db, flowOf(BalanceStart(100_000, 20_000))).rebuild()
+                assertEquals(55_000L, db.txnDao().getAll().single().balanceAfter)
+            } finally {
+                db.close()
+            }
+        }
+    }
+
     private companion object {
-        const val CURRENT = 7
+        const val CURRENT = 8
     }
 }

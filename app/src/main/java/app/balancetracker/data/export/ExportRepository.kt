@@ -41,8 +41,12 @@ class ExportRepository(
 
     suspend fun exportCsv(uri: Uri): Int = withContext(Dispatchers.IO) {
         val all = db.txnDao().getAll()
+        val zone = ZoneId.systemDefault()
         val labels = exportLabels(Languages.localized(context, settings.settings.first().language))
-        val text = CsvExport.build(all, db.categoryDao().getAll(), ZoneId.systemDefault(), db.personDao().getAll(), labels, db.accountDao().getAll(), db.bankLoanDao().getAll())
+        val text = CsvExport.build(
+            all, db.categoryDao().getAll(), zone, db.personDao().getAll(), labels, db.accountDao().getAll(), db.bankLoanDao().getAll(),
+            countedFromMillis = settings.balanceStart.first().countedFrom(Long.MIN_VALUE, zone),
+        )
         open(uri).use { it.write(text.toByteArray(Charsets.UTF_8)) }
         all.size
     }

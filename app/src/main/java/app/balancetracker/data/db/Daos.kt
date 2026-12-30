@@ -72,7 +72,7 @@ private const val SEARCH_FROM_WHERE = """
         WHERE (:text = '' OR t.note LIKE '%' || :text || '%' ESCAPE '\' OR c.name LIKE '%' || :text || '%' ESCAPE '\'
                  OR p.name LIKE '%' || :text || '%' ESCAPE '\' OR b.name LIKE '%' || :text || '%' ESCAPE '\')
           AND (:digits = '' OR CAST(t.amount AS TEXT) LIKE '%' || :digits || '%')
-          AND (:type IS NULL OR (t.type = :type AND t.loan IS NULL))
+          AND (:type IS NULL OR (t.type = :type AND t.loan IS NULL AND t.toAccountId IS NULL))
           AND (:loans = 0 OR t.loan IS NOT NULL)
           AND (:categoryId IS NULL OR t.categoryId = :categoryId)
           AND (:accountId IS NULL OR t.accountId = :accountId OR t.toAccountId = :accountId)
@@ -95,6 +95,25 @@ interface TxnDao {
 
     @Query("SELECT * FROM transactions WHERE timestamp >= :fromMillis ORDER BY timestamp, id")
     suspend fun rowsFrom(fromMillis: Long): List<Txn>
+
+    /** The last row in [fromMillis, beforeMillis), in the order running balances are added up. */
+    @Query(
+        """
+        SELECT id, balanceAfter FROM transactions WHERE timestamp >= :fromMillis AND timestamp < :beforeMillis
+        ORDER BY timestamp DESC, id DESC LIMIT 1
+        """,
+    )
+    suspend fun lastBalanceBefore(fromMillis: Long, beforeMillis: Long): TxnBalance?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE timestamp >= :fromMillis AND balanceAfter IS NULL)")
+    suspend fun hasMissingBalance(fromMillis: Long): Boolean
+
+    /** What the stored running balances were worked out from; null = never (or not since the update that added it). */
+    @Query("SELECT * FROM balance_state")
+    suspend fun balanceState(): BalanceState?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setBalanceState(state: BalanceState)
 
     @Insert
     suspend fun insert(txn: Txn): Long
@@ -131,7 +150,7 @@ interface TxnDao {
     /**
      * History search. [text] matches note, category, person or bank-loan name ('' = any) and must be passed
      * through [escapeLike]; [digits] matches the amount ('' = ignore); [type] / [categoryId] null =
-     * any ([type] set = only income / spending, no lent / debt entries); [loans] = only lent / debt
+     * any ([type] set = only income / spending, no lent / debt entries or transfers); [loans] = only lent / debt
      * entries; [accountId] null = any account (set = entries of that account, transfers to it too).
      * Newest first, at most [limit] rows.
      */
@@ -148,12 +167,15 @@ interface TxnDao {
         limit: Int,
     ): Flow<List<Txn>>
 
-    /** Count and totals of every row [search] matches with the same arguments, not only the first [search] rows. */
+    /**
+     * Count and totals of every row [search] matches with the same arguments, not only the first [search] rows.
+     * Rows before [countedFromMillis] (the tracking start) are rows, not money.
+     */
     @Query(
         """
         SELECT COUNT(*) AS rowCount,
-          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.loan IS NULL AND t.type = 'INCOME' THEN t.amount ELSE 0 END), 0) AS income,
-          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.loan IS NULL AND t.type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS expense
+          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.loan IS NULL AND t.timestamp >= :countedFromMillis AND t.type = 'INCOME' THEN t.amount ELSE 0 END), 0) AS income,
+          COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.loan IS NULL AND t.timestamp >= :countedFromMillis AND t.type = 'EXPENSE' THEN t.amount ELSE 0 END), 0) AS expense
         $SEARCH_FROM_WHERE
         """,
     )
@@ -166,6 +188,7 @@ interface TxnDao {
         accountId: Long?,
         fromMillis: Long,
         toMillis: Long,
+        countedFromMillis: Long,
     ): Flow<SearchTotals>
 
     @Query("SELECT * FROM transactions ORDER BY id")
@@ -254,12 +277,8 @@ interface TxnDao {
     @Query("SELECT * FROM transactions WHERE bankLoanId = :loanId ORDER BY timestamp, id")
     suspend fun bankLoanRows(loanId: Long): List<Txn>
 
-    /** The rows that pay installment [no] of a loan. */
-    @Query("DELETE FROM transactions WHERE bankLoanId = :loanId AND installmentNo = :no")
-    suspend fun deleteInstallment(loanId: Long, no: Int)
-
-    @Query("DELETE FROM transactions WHERE bankLoanId = :loanId")
-    suspend fun deleteBankLoanRows(loanId: Long)
+    @Delete
+    suspend fun deleteRows(rows: List<Txn>)
 }
 
 /** Sums of one person's lent / debt entries (personId null = entries whose person was deleted). */
@@ -299,14 +318,18 @@ interface AccountDao {
     @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM accounts")
     suspend fun maxSortOrder(): Int
 
-    /** Transactions (transfers to it too) and repeating entries that use the account. */
+    /** Transactions (transfers to it too), repeating entries and bank loans that use the account. */
     @Query(
         """
         SELECT (SELECT COUNT(*) FROM transactions WHERE accountId = :id OR toAccountId = :id) +
-               (SELECT COUNT(*) FROM recurring WHERE accountId = :id)
+               (SELECT COUNT(*) FROM recurring WHERE accountId = :id) +
+               (SELECT COUNT(*) FROM bank_loans WHERE accountId = :id)
         """,
     )
     suspend fun usage(id: Long): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM accounts WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
 
     /** Starting balances of the accounts other than the main one (the main one's is in the settings, its row has 0). */
     @Query("SELECT COALESCE(SUM(initialBalance), 0) FROM accounts")

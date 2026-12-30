@@ -75,4 +75,37 @@ class HomeViewModelTest {
             vm.viewModelScope.cancel()
         }
     }
+
+    /** 75.000 on December 5 and 25.000 on December 15: from December 10 only the second counts, as in Month. */
+    @Test
+    fun this_month_and_budgets_count_from_the_start_date() = runBlocking<Unit> {
+        val dec15 = LocalDate.of(2026, 12, 15)
+        db.clearAllTables()
+        db.categoryDao().insertAll(listOf(Category(3, "Food", TxType.EXPENSE, 0, 0, monthlyBudget = 50_000)))
+        db.txnDao().insertAll(
+            listOf(
+                Txn(1, 75_000, TxType.EXPENSE, noon(LocalDate.of(2026, 12, 5)), 3),
+                Txn(2, 25_000, TxType.EXPENSE, noon(dec15), 3),
+            ),
+        )
+        val start = MutableStateFlow(BalanceStart(initialBalance = 1_000_000, epochDay = LocalDate.of(2026, 12, 10).toEpochDay()))
+        val vm = HomeViewModel(db.txnDao(), db.categoryDao().observeAll(), start, flowOf(dec15), flowOf(LoanSummary(emptyList())), flowOf(emptyMap()))
+        try {
+            withTimeout(10_000) {
+                vm.thisMonth.first { it.expense == 25_000L }
+                vm.budgets.first { it.singleOrNull()?.let { b -> b.spent == 25_000L && !b.over } == true }
+
+                start.value = start.value.copy(epochDay = LocalDate.of(2026, 12, 1).toEpochDay()) // moved back
+
+                vm.thisMonth.first { it.expense == 100_000L }
+                vm.budgets.first { it.singleOrNull()?.over == true }
+                vm.todayTotals.first { it.expense == 25_000L }
+
+                start.value = start.value.copy(epochDay = dec15.plusDays(1).toEpochDay()) // tracking starts tomorrow
+                vm.todayTotals.first { it.expense == 0L }
+            }
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
 }

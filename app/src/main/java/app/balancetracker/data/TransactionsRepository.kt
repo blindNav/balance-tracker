@@ -2,6 +2,7 @@ package app.balancetracker.data
 
 import androidx.room.withTransaction
 import app.balancetracker.data.db.AppDatabase
+import app.balancetracker.data.db.BalanceState
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.db.TxnBalance
 import app.balancetracker.data.db.signedAmount
@@ -35,31 +36,70 @@ class TransactionsRepository(
         recalculateFrom(stored.timestamp)
     }
 
-    /** Replace or remove a payment. With no installment number, remove the whole loan's history. */
+    /**
+     * Replace or remove a payment. With no installment number, remove the whole loan's history.
+     * A part that stays keeps its row and id, so its place among rows of the same time does not change.
+     */
     suspend fun replaceLoanRows(loanId: Long, installment: Int?, rows: List<Txn> = emptyList()) = db.withTransaction {
-        val old = dao.bankLoanRows(loanId).firstOrNull { installment == null || it.installmentNo == installment }
-        if (installment == null) dao.deleteBankLoanRows(loanId) else dao.deleteInstallment(loanId, installment)
-        if (rows.isNotEmpty()) dao.insertAll(rows)
-        val from = listOfNotNull(old?.timestamp, rows.minOfOrNull { it.timestamp }).minOrNull()
+        val old = dao.bankLoanRows(loanId).filter { installment == null || it.installmentNo == installment }
+        val gone = old.toMutableList()
+        for (row in rows) {
+            val same = gone.firstOrNull { it.loanPart == row.loanPart }
+            if (same == null) {
+                dao.insert(row)
+            } else {
+                gone -= same
+                dao.update(row.copy(id = same.id, balanceAfter = same.balanceAfter))
+            }
+        }
+        dao.deleteRows(gone)
+        val from = (old + rows).minOfOrNull { it.timestamp }
         if (from != null) recalculateFrom(from)
     }
 
-    /** Idempotent backfill after migration, or when the opening balances or tracking date change. */
-    suspend fun rebuild() = db.withTransaction { recalculateFrom(Long.MIN_VALUE) }
+    /**
+     * Idempotent backfill after migration, or when the opening balances or tracking date change.
+     * Reads no transactions into memory when the stored balances are already right.
+     */
+    suspend fun rebuild() = db.withTransaction {
+        val current = db.currentBalanceState(mainStart.first())
+        val upToDate = dao.balanceState() == current && (current.opening == null || !dao.hasMissingBalance(current.startMillis))
+        if (!upToDate) recalculateFrom(Long.MIN_VALUE)
+    }
 
     private suspend fun recalculateFrom(from: Long) {
         db.recalculateBalances(mainStart.first(), from)
     }
 }
 
-/** Called inside the write transaction. Restore supplies the file's settings before DataStore is updated. */
+/** What running balances start from now: the opening sum is the same as in Stats. */
+private suspend fun AppDatabase.currentBalanceState(main: BalanceStart) = BalanceState(
+    opening = main.initialBalance?.plus(accountDao().initialSum()),
+    startMillis = main.startMillis(ZoneId.systemDefault()),
+)
+
+/**
+ * Called inside the write transaction. Restore supplies the file's settings before DataStore is updated.
+ * Recalculates the rows from [from] on, continuing from the balance stored before them. When the stored
+ * balances were worked out from another opening sum or start, or that balance is missing, every row.
+ */
 internal suspend fun AppDatabase.recalculateBalances(main: BalanceStart, from: Long = Long.MIN_VALUE) {
     val dao = txnDao()
-    val start = main.startMillis(ZoneId.systemDefault())
-    // Use the same opening sum as Stats. A normal append only needs to load the new timestamp's rows.
-    val opening = main.initialBalance?.let { it + accountDao().initialSum() + dao.netBetween(start, from) }
-    val changes = balanceChanges(dao.rowsFrom(from), start, opening)
+    val state = currentBalanceState(main)
+    val known = dao.balanceState() == state
+    var first = if (known) from else Long.MIN_VALUE
+    var opening = state.opening
+    if (opening != null) {
+        val before = dao.lastBalanceBefore(state.startMillis, first)
+        when {
+            before == null -> Unit // nothing counted yet: start from the opening sum
+            before.balanceAfter != null -> opening = before.balanceAfter
+            else -> first = Long.MIN_VALUE
+        }
+    }
+    val changes = balanceChanges(dao.rowsFrom(first), state.startMillis, opening)
     if (changes.isNotEmpty()) dao.updateBalances(changes)
+    if (!known) dao.setBalanceState(state)
 }
 
 /** Rows are in (timestamp, id) order. Excluded rows show the unchanged total. */

@@ -135,6 +135,7 @@
     <!-- %1$s = category name -->
     <string name="loan_pay_effect">Principal lowers the debt (not spending). Interest and fees count as spending in \"%1$s\".</string>
     <string name="loan_pay_effect_no_category">Principal lowers the debt (not spending). Interest and fees count as spending.</string>
+    <string name="loan_pay_account_missing">The account used before was deleted. Choose the account you paid from.</string>
     <string name="loan_pay_need_amount">Enter at least one amount</string>
     <string name="loan_pay_delete_title">Delete this payment?</string>
     <string name="loan_pay_delete_text">Its entries are removed and the payment shows as not paid again.</string>

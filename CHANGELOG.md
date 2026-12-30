@@ -3,6 +3,22 @@
 The release workflow uses the section that matches the tag (`## 0.4.0 …` for tag `v0.4.0`)
 as the GitHub release notes.
 
+## 0.10.1 — 2026-12-30
+
+- **Restore keeps your backup file**: after a restore, auto backup no longer overwrites the file you
+  had. It stays paused, also after a restart, until you tap "Back up now" or choose another file.
+- "Undo" for a transaction deleted before a restore no longer puts it into the restored data.
+- Repeating transactions that became due since the backup are added right after a restore.
+- Backups with a repeating transaction that starts before 2000 can be restored, including existing files.
+- An account that a bank loan uses can't be deleted. If that already happened, recording a payment
+  asks for another account.
+- Home, budgets and the History totals count from your starting date, as Month does; the CSV export
+  marks earlier entries as not counted. Lists still show them, with a note.
+- Editing a loan payment keeps its place among entries with the same time.
+- History: transfers no longer appear under Spending. Filters on a deleted account or category are
+  cleared, and "Reset filters" clears all of them.
+- Large histories open faster: balances are recalculated at start only when needed. Database version 8.
+
 ## 0.10.0 — 2026-12-30
 
 - **Balance after** shows the total across all accounts after each transaction in Home, History,

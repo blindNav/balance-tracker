@@ -49,6 +49,7 @@
 
     <string name="history_search_hint">Tìm theo ghi chú, danh mục, người hoặc số tiền</string>
     <string name="history_clear">Xóa tìm kiếm</string>
+    <string name="history_reset">Đặt lại bộ lọc</string>
     <string name="history_period_all">Mọi lúc</string>
     <string name="history_period_this_month">Tháng này</string>
     <string name="history_period_last_month">Tháng trước</string>
@@ -72,6 +73,7 @@
     <string name="comp_nothing_yet">Chưa có gì.</string>
     <string name="comp_budget_used">Đã dùng %1$d%% ngân sách %2$s</string>
     <string name="comp_budget_used_over">Đã dùng %1$d%% ngân sách %2$s — vượt %3$s</string>
+    <string name="comp_before_start">Không tính vào số dư (trước ngày bắt đầu)</string>
     <string name="comp_not_counted_own_transfer">Không tính (chuyển giữa tài khoản của tôi)</string>
     <string name="comp_balance_after">Số dư sau giao dịch: %1$s</string>
     <string name="comp_balance_only">Chỉ tính vào số dư — không phải thu nhập hay chi tiêu</string>

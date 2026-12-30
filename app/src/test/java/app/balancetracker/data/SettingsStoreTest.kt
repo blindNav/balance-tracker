@@ -5,7 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,6 +60,37 @@ class SettingsStoreTest {
         assertTrue(s.reminderEnabled)
         assertEquals(8 * 60 + 30, s.reminderMinutes)
         assertFalse(s.reminderOnlyIfEmpty)
+    }
+
+    /** The pause after a restore survives a restart and ends when the user backs up or picks a file. */
+    @Test
+    fun backup_pause_ends_with_a_backup_or_a_new_file() = runBlocking {
+        store.setBackupPaused(true)
+        assertFalse("no file to protect", settings().backupPaused)
+        store.setBackupUri("content://a")
+        store.setAutoBackup(true)
+        store.setBackupPaused(true)
+        store.restore("VND", 1_000, 19_000)
+        assertTrue(settings().backupPaused)
+        assertEquals("content://a", settings().backupUri)
+        assertTrue(settings().autoBackup)
+        store.setLastBackup(5)
+        assertFalse(settings().backupPaused)
+        store.setBackupPaused(true)
+        store.setBackupUri("content://b")
+        assertFalse(settings().backupPaused)
+    }
+
+    @Test
+    fun backup_pause_survives_a_restart() = runBlocking {
+        val file = folder.root.resolve("restart.preferences_pb")
+        val first = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        SettingsStore(PreferenceDataStoreFactory.create(scope = first) { file }).run {
+            setBackupUri("content://a")
+            setBackupPaused(true)
+        }
+        first.coroutineContext.job.cancelAndJoin()
+        assertTrue(SettingsStore(PreferenceDataStoreFactory.create(scope = scope) { file }).settings.first().backupPaused)
     }
 
     /** A backup without an initial balance removes the current one, and the app skips onboarding. */

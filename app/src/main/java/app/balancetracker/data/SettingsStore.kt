@@ -28,6 +28,11 @@ data class AppSettings(
     val lastBackupMillis: Long? = null,
     /** Write the backup file again a few seconds after each change. */
     val autoBackup: Boolean = false,
+    /**
+     * Set by a restore: [backupUri] still holds the backup from before it, so auto backup leaves the
+     * file alone until the user backs up to it or picks another one.
+     */
+    val backupPaused: Boolean = false,
     /** Ask GitHub for a newer release at most once a day when the app opens. */
     val autoUpdateCheck: Boolean = true,
     val lastUpdateCheckMillis: Long = 0,
@@ -55,6 +60,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val backupUri = stringPreferencesKey("backup_uri")
         val lastBackup = longPreferencesKey("last_backup_millis")
         val autoBackup = booleanPreferencesKey("auto_backup")
+        val backupPaused = booleanPreferencesKey("backup_paused")
         val autoUpdateCheck = booleanPreferencesKey("auto_update_check")
         val lastUpdateCheck = longPreferencesKey("last_update_check_millis")
         val reminderEnabled = booleanPreferencesKey("reminder_enabled")
@@ -73,6 +79,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             backupUri = p[Keys.backupUri],
             lastBackupMillis = p[Keys.lastBackup],
             autoBackup = p[Keys.autoBackup] ?: false,
+            backupPaused = p[Keys.backupPaused] ?: false,
             autoUpdateCheck = p[Keys.autoUpdateCheck] ?: true,
             lastUpdateCheckMillis = p[Keys.lastUpdateCheck] ?: 0,
             reminderEnabled = p[Keys.reminderEnabled] ?: false,
@@ -95,9 +102,20 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setOnboardingDone() = dataStore.edit { it[Keys.onboardingDone] = true }
 
-    suspend fun setBackupUri(uri: String) = dataStore.edit { it[Keys.backupUri] = uri }
+    /** A newly picked file: auto backup may write to it. */
+    suspend fun setBackupUri(uri: String) = dataStore.edit {
+        it[Keys.backupUri] = uri
+        it[Keys.backupPaused] = false
+    }
 
-    suspend fun setLastBackup(millis: Long) = dataStore.edit { it[Keys.lastBackup] = millis }
+    /** The backup file now holds the current data, so a pause ends. */
+    suspend fun setLastBackup(millis: Long) = dataStore.edit {
+        it[Keys.lastBackup] = millis
+        it[Keys.backupPaused] = false
+    }
+
+    /** See [AppSettings.backupPaused]. Without a backup file there is nothing to protect. */
+    suspend fun setBackupPaused(paused: Boolean) = dataStore.edit { it[Keys.backupPaused] = paused && it[Keys.backupUri] != null }
 
     suspend fun setAutoBackup(enabled: Boolean) = dataStore.edit { it[Keys.autoBackup] = enabled }
 

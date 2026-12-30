@@ -108,6 +108,7 @@
     <string name="loan_pay_prefilled">Điền sẵn theo lịch trả: sửa lại theo số ngân hàng đã thu.</string>
     <string name="loan_pay_effect">Tiền gốc giảm khoản nợ (không phải chi tiêu). Lãi và phí tính là chi tiêu trong \"%1$s\".</string>
     <string name="loan_pay_effect_no_category">Tiền gốc giảm khoản nợ (không phải chi tiêu). Lãi và phí tính là chi tiêu.</string>
+    <string name="loan_pay_account_missing">Tài khoản dùng trước đây đã bị xóa. Hãy chọn tài khoản bạn dùng để trả.</string>
     <string name="loan_pay_need_amount">Nhập ít nhất một số tiền</string>
     <string name="loan_pay_delete_title">Xóa kỳ trả này?</string>
     <string name="loan_pay_delete_text">Các mục của kỳ này bị xóa và kỳ trả lại hiện là chưa trả.</string>

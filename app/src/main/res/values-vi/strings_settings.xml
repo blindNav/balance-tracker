@@ -42,6 +42,7 @@
     <string name="backupui_back_up_now">Sao lưu ngay</string>
     <string name="backupui_choose_file">Chọn tệp sao lưu</string>
     <string name="backupui_change_file">Đổi tệp</string>
+    <string name="backupui_paused">Tệp này vẫn giữ bản sao lưu từ trước khi khôi phục và ứng dụng sẽ không tự động cập nhật nó. \"Sao lưu ngay\" sẽ ghi dữ liệu vừa khôi phục đè lên tệp. \"Đổi tệp\" sẽ giữ lại tệp này và dùng tệp khác.</string>
     <string name="backupui_auto">Tự động sao lưu</string>
     <string name="backupui_auto_info">Cập nhật tệp vài giây sau mỗi thay đổi, khi ứng dụng đang mở.</string>
     <string name="backupui_auto_failed">Tự động sao lưu không thành công: %1$s</string>

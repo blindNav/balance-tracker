@@ -11,6 +11,12 @@ fun YearMonth.monthIndex(): Int = year * 12 + (monthValue - 1)
 
 fun monthOf(index: Int): YearMonth = YearMonth.of(Math.floorDiv(index, 12), Math.floorMod(index, 12) + 1)
 
+/**
+ * First months a repeating entry may have (as [monthIndex] values): the date picker, the form and the
+ * backup file use the same range, so every rule that can be saved can also be restored.
+ */
+val RECURRING_START_MONTHS: IntRange = YearMonth.of(1900, 1).monthIndex()..YearMonth.of(2100, 12).monthIndex()
+
 /** Date of [r] in [month] (day 31 → last day of shorter months). */
 fun occurrenceDate(r: Recurring, month: YearMonth): LocalDate =
     month.atDay(minOf(r.dayOfMonth, month.lengthOfMonth()))

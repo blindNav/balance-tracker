@@ -57,6 +57,7 @@
     <string name="backupui_back_up_now">Back up now</string>
     <string name="backupui_choose_file">Choose backup file</string>
     <string name="backupui_change_file">Change file</string>
+    <string name="backupui_paused">This file still has the backup from before the restore, and the app won\'t update it automatically. \"Back up now\" replaces it with the restored data. \"Change file\" keeps it and uses another file.</string>
     <string name="backupui_auto">Back up automatically</string>
     <string name="backupui_auto_info">Updates the file a few seconds after each change, while the app is open.</string>
     <!-- %1$s = technical detail from the system (not translated). -->

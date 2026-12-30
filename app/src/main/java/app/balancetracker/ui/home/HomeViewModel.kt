@@ -80,22 +80,23 @@ class HomeViewModel(
         .flatMapLatest { s -> txnDao.observeNetSince(s.startMillis(ZoneId.systemDefault())).map { net -> s.initialBalance?.plus(net) } }
         .stateIn(viewModelScope, whileSubscribed, null)
 
-    /** Income / spending of today. */
-    val todayTotals: StateFlow<Totals> = dates
-        .flatMapLatest { d ->
+    /** Income / spending of today (0 when tracking starts later, as in Day). */
+    val todayTotals: StateFlow<Totals> = combine(balanceStart, dates, ::Pair)
+        .flatMapLatest { (s, d) ->
             val zone = ZoneId.systemDefault()
-            txnDao.observeTotals(d.startMillis(zone), d.plusDays(1).startMillis(zone))
+            txnDao.observeTotals(s.countedFrom(d.startMillis(zone), zone), d.plusDays(1).startMillis(zone))
         }
         .stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
 
-    /** First day of the current calendar month. */
-    private val monthStart: Flow<LocalDate> = dates.map { it.withDayOfMonth(1) }.distinctUntilChanged()
+    /** The start date and the first day of the current calendar month. */
+    private val monthStart: Flow<Pair<BalanceStart, LocalDate>> =
+        combine(balanceStart, dates.map { it.withDayOfMonth(1) }, ::Pair).distinctUntilChanged()
 
-    /** Income / spending of the current calendar month. */
+    /** Income / spending of the current calendar month, from the start date on (as in Month). */
     val thisMonth: StateFlow<Totals> = monthStart
-        .flatMapLatest { first ->
+        .flatMapLatest { (s, first) ->
             val zone = ZoneId.systemDefault()
-            txnDao.observeTotals(first.startMillis(zone), first.plusMonths(1).startMillis(zone))
+            txnDao.observeTotals(s.countedFrom(first.startMillis(zone), zone), first.plusMonths(1).startMillis(zone))
         }
         .stateIn(viewModelScope, whileSubscribed, Totals(0, 0))
 
@@ -103,11 +104,11 @@ class HomeViewModel(
         .map { list -> list.associateBy { it.id } }
         .stateIn(viewModelScope, whileSubscribed, emptyMap())
 
-    /** Categories with a monthly budget and what was spent on them this month. */
+    /** Categories with a monthly budget and what was spent on them this month, from the start date on. */
     val budgets: StateFlow<List<BudgetStatus>> = monthStart
-        .flatMapLatest { first ->
+        .flatMapLatest { (s, first) ->
             val zone = ZoneId.systemDefault()
-            val spent = txnDao.observeSpendingByCategory(first.startMillis(zone), first.plusMonths(1).startMillis(zone))
+            val spent = txnDao.observeSpendingByCategory(s.countedFrom(first.startMillis(zone), zone), first.plusMonths(1).startMillis(zone))
             combine(categories, spent) { cats, totals ->
                 val byId = totals.associate { it.categoryId to it.total }
                 cats.filter { !it.archived && it.monthlyBudget != null }

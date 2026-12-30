@@ -291,7 +291,8 @@ object ExcelExport {
  * All transactions as CSV (UTF-8 with BOM so Excel shows Vietnamese correctly). Lent / debt entries
  * have their kind as type, no category and the person (or bank loan) in the person column. Every row names its
  * account; a transfer also the account it goes to. The last column holds the running balance. Column names and the
- * type / counted values are [labels] in lower case.
+ * type / counted values are [labels] in lower case. Rows before [countedFromMillis] (the start date) are
+ * not counted, as in the Excel export.
  */
 object CsvExport {
     fun build(
@@ -302,6 +303,7 @@ object CsvExport {
         labels: ExportLabels = ExportLabels(),
         accounts: List<Account> = emptyList(),
         bankLoans: List<BankLoan> = emptyList(),
+        countedFromMillis: Long = Long.MIN_VALUE,
     ): String {
         val names = categories.associate { it.id to it.name }
         val loanNames = bankLoans.associate { it.id to it.name }
@@ -331,7 +333,7 @@ object CsvExport {
                         // a transfer moves money between accounts: no sign
                         (if (t.isTransfer) t.amount else t.signedAmount).toString(),
                         t.note ?: "",
-                        if (t.excluded) labels.no else labels.yes,
+                        if (t.excluded || t.timestamp < countedFromMillis) labels.no else labels.yes,
                         t.bankLoanId?.let(loanNames::get) ?: t.personId?.let(personNames::get) ?: "",
                         labels.accountOrUnknown(accountNames, t.accountId),
                         t.toAccountId?.let { labels.accountOrUnknown(accountNames, it) } ?: "",

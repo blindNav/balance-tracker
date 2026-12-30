@@ -7,6 +7,7 @@ import app.balancetracker.data.db.BankLoanPart
 import app.balancetracker.data.db.BankLoanRate
 import app.balancetracker.data.db.Category
 import app.balancetracker.data.db.LoanKind
+import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import java.time.LocalDate
@@ -43,7 +44,8 @@ class BankLoansRepository(private val db: AppDatabase, private val transactions:
     /**
      * Adds ([loan] id 0) or updates a loan with its [rates] (from-day → basis points; the first one
      * applies from the start date). [newCategoryName] set = interest goes to an expense category of
-     * that name, added if missing. The money-received entry follows [received].
+     * that name, added if missing. The money-received entry follows [received]. An account deleted
+     * meanwhile is replaced with the main one.
      */
     suspend fun save(
         loan: BankLoan,
@@ -60,6 +62,7 @@ class BankLoansRepository(private val db: AppDatabase, private val transactions:
             lender = loan.lender.trim(),
             note = loan.note?.trim()?.ifEmpty { null },
             categoryId = categoryId,
+            accountId = if (db.accountDao().exists(loan.accountId)) loan.accountId else MAIN_ACCOUNT_ID,
             openingPrincipal = if (received == LoanReceived.ALREADY_HAD) loan.openingPrincipal ?: loan.principal else null,
             openingEpochDay = if (received == LoanReceived.ALREADY_HAD) loan.openingEpochDay ?: LocalDate.now().toEpochDay() else null,
         )
@@ -107,7 +110,8 @@ class BankLoansRepository(private val db: AppDatabase, private val transactions:
 
     /**
      * Records (or replaces) the payment of installment [no]: the rows of amounts above 0, at
-     * [timestamp] from [accountId]. The [note] goes on the first row.
+     * [timestamp] from [accountId]. The [note] goes on the first row. false = nothing saved, the account
+     * no longer exists. A loan whose own account is gone takes [accountId] for its next payments.
      */
     suspend fun recordPayment(
         loan: BankLoan,
@@ -118,7 +122,9 @@ class BankLoansRepository(private val db: AppDatabase, private val transactions:
         interest: Long,
         fee: Long,
         note: String?,
-    ) {
+    ): Boolean = db.withTransaction {
+        if (!db.accountDao().exists(accountId)) return@withTransaction false
+        dao.byId(loan.id)?.let { if (!db.accountDao().exists(it.accountId)) dao.update(it.copy(accountId = accountId)) }
         val parts = listOf(BankLoanPart.PRINCIPAL to principal, BankLoanPart.INTEREST to interest, BankLoanPart.FEE to fee)
             .filter { it.second > 0 }
         val cleanNote = note?.trim()?.ifEmpty { null }
@@ -139,6 +145,7 @@ class BankLoansRepository(private val db: AppDatabase, private val transactions:
                 )
             },
         )
+        true
     }
 
     /** The rows recorded for installment [no] (empty = not paid yet). */

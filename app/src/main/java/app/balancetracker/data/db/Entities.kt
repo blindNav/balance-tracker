@@ -158,6 +158,19 @@ data class Txn(
     val isTransfer: Boolean get() = toAccountId != null
 }
 
+/**
+ * What every stored [Txn.balanceAfter] was worked out from (one row). While it matches the settings and
+ * accounts, a change only needs the rows after it. Derived data: not in the backup file.
+ */
+@Entity(tableName = "balance_state")
+data class BalanceState(
+    @PrimaryKey val id: Int = 1,
+    /** Starting balance of all accounts; null = not set up yet. */
+    val opening: Long?,
+    /** Start of the tracking date in the phone's time zone. */
+    val startMillis: Long,
+)
+
 /** Income as +amount, spending as -amount. */
 val Txn.signedAmount: Long get() = if (type == TxType.INCOME) amount else -amount
 

@@ -121,7 +121,8 @@ class BankLoanEditViewModel(private val c: AppContainer, private val id: Long?) 
                     else -> LoanReceived.TO_SELLER
                 }
                 stillOwedText = l.openingPrincipal?.toString() ?: ""
-                accountId = l.accountId
+                // an account deleted by an older app version: the main one, until another is picked
+                accountId = if (c.db.accountDao().exists(l.accountId)) l.accountId else MAIN_ACCOUNT_ID
                 categoryId = l.categoryId
                 note = l.note ?: ""
             }

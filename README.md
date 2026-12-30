@@ -9,7 +9,7 @@ GitHub for a newer version) and notifications (only for the optional daily remin
 **Download:** latest APK on the [Releases page](https://github.com/blindNav/balance-tracker/releases).
 Full design: [PLAN.md](PLAN.md).
 
-## Features (v0.10.0)
+## Features (v0.10.1)
 
 - Manual add / edit / delete of transactions (spending / income, category, date + time, note,
   "own transfer — not counted"); "000" button for amounts; "Undo" after a delete.
@@ -44,6 +44,7 @@ Full design: [PLAN.md](PLAN.md).
 - **Daily reminder** (Settings, off by default).
 - **Backup to Google Drive** (Settings): one JSON file via the system file picker; "Back up now",
   optional auto backup, "Restore from file" (also in onboarding).
+  After a restore, auto backup leaves the existing file alone until you back up to it or pick another one.
 - **Update check** (Settings → App updates, and once a day on open): asks GitHub Releases for a
   newer version and opens the APK download in the browser.
 - Updates keep data: fixed signing key + Room migrations. See [CHANGELOG.md](CHANGELOG.md).

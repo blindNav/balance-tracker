@@ -69,6 +69,7 @@
     <string name="history_search_hint">Search note, category, person or amount</string>
     <!-- Clears the search text -->
     <string name="history_clear">Clear</string>
+    <string name="history_reset">Reset filters</string>
     <string name="history_period_all">All time</string>
     <string name="history_period_this_month">This month</string>
     <string name="history_period_last_month">Last month</string>
@@ -102,6 +103,7 @@
     <string name="comp_budget_used">%1$d%% of budget %2$s</string>
     <!-- %1$d = percent used, %2$s = the monthly budget, %3$s = amount over it -->
     <string name="comp_budget_used_over">%1$d%% of budget %2$s — over by %3$s</string>
+    <string name="comp_before_start">Not in the balance (before your starting date)</string>
     <string name="comp_not_counted_own_transfer">Not counted (own transfer)</string>
     <!-- Under a lent / debt entry -->
     <string name="comp_balance_after">Balance after: %1$s</string>

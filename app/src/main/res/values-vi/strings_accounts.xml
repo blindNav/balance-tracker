@@ -16,9 +16,9 @@
     <string name="accounts_main_note">Tài khoản chính: các giao dịch từ trước khi bạn thêm tài khoản thuộc về nó. Số dư ban đầu của nó là số dư ban đầu trong Cài đặt. Không thể lưu trữ hay xóa.</string>
     <string name="accounts_archived_hint">Đã lưu trữ — ẩn khi thêm</string>
     <string name="accounts_delete_title">Xóa \"%1$s\"?</string>
-    <string name="accounts_delete_text">Chỉ xóa được khi không có giao dịch nào dùng nó. Không thể hoàn tác.</string>
+    <string name="accounts_delete_text">Chỉ xóa được khi không có giao dịch hay khoản vay ngân hàng nào dùng nó. Không thể hoàn tác.</string>
     <string name="accounts_name_taken">\"%1$s\" đã tồn tại</string>
-    <string name="accounts_in_use">\"%1$s\" đã có giao dịch — hãy lưu trữ thay vì xóa</string>
+    <string name="accounts_in_use">\"%1$s\" đang được giao dịch hoặc khoản vay ngân hàng sử dụng — hãy lưu trữ thay vì xóa</string>
     <string name="accounts_need_two">Thêm tài khoản thứ hai để chuyển tiền giữa các tài khoản.</string>
 
     <string name="txn_account">Tài khoản</string>

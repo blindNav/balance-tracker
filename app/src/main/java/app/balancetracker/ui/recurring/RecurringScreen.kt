@@ -60,6 +60,7 @@ import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.db.Recurring
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.selectable
+import app.balancetracker.data.recurring.RECURRING_START_MONTHS
 import app.balancetracker.data.recurring.RecurringPlanner
 import app.balancetracker.data.recurring.monthIndex
 import app.balancetracker.data.recurring.monthOf
@@ -211,7 +212,8 @@ private fun RecurringDialog(
     val amount = parseAmount(amountText)?.takeIf { it > 0 }
     val typeCats = categories.filter { it.type == type && (!it.archived || it.id == categoryId) }
     val valid = amount != null && typeCats.any { it.id == categoryId } &&
-        (accountId == MAIN_ACCOUNT_ID || accountChoices.any { it.id == accountId })
+        (accountId == MAIN_ACCOUNT_ID || accountChoices.any { it.id == accountId }) &&
+        YearMonth.from(firstDate).monthIndex() in RECURRING_START_MONTHS
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -289,7 +291,10 @@ private fun RecurringDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 
-    if (pickDate) DatePickerPopup(firstDate, onDismiss = { pickDate = false }) { firstDate = it }
+    if (pickDate) {
+        val years = monthOf(RECURRING_START_MONTHS.first).year..monthOf(RECURRING_START_MONTHS.last).year
+        DatePickerPopup(firstDate, onDismiss = { pickDate = false }, years = years) { firstDate = it }
+    }
 
     if (confirmDelete) {
         ConfirmDeleteDialog(

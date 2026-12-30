@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToKeyAction
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isNotSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,10 +29,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.balancetracker.appContainer
 import app.balancetracker.data.SeedCategories
+import app.balancetracker.data.db.Account
+import app.balancetracker.data.db.BankLoan
+import app.balancetracker.data.db.BankLoanRate
 import app.balancetracker.data.db.Recurring
+import app.balancetracker.data.db.RepaymentMethod
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
 import app.balancetracker.data.recurring.monthIndex
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -327,6 +334,77 @@ class AppFlowTest {
         )
         container.backup.restore(data)
         assertEquals(listOf(4_900L, 4_920L), container.db.txnDao().getAll().map { it.balanceAfter })
+    }
+
+    /** With History open and filtered: a deleted account, then a restore without the category, clear the filter. */
+    @Test
+    fun history_drops_filters_that_no_longer_exist() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
+        val cash = Account(2, "Cash")
+        runBlocking { container.db.accountDao().insertAllKeepIds(listOf(cash)) }
+        click("History")
+        waitFor("1 transaction")
+        click("Cash")
+        waitFor("0 transactions")
+        waitFor("Reset filters")
+        runBlocking { container.accountsRepo.deleteIfUnused(cash) }
+        waitFor("1 transaction")
+        rule.onNodeWithText("Reset filters").assertDoesNotExist()
+
+        click("Spending") // only spending categories: Food is on the screen
+        rule.onAllNodes(hasText("Food") and isNotSelected() and hasClickAction()).onFirst().performClick()
+        rule.waitUntilAtLeastOneExists(hasText("Any category") and isNotSelected(), 5_000)
+        runBlocking {
+            val data = container.backup.snapshot()
+            container.restoreBackup(data.copy(categories = data.categories.filter { it.name != "Food" }, transactions = data.transactions.map { it.copy(categoryId = null) }))
+        }
+        rule.waitUntilAtLeastOneExists(hasText("Any category") and isSelected(), 5_000)
+        waitFor("1 transaction")
+
+        click("Income")
+        waitFor("0 transactions")
+        click("Reset filters")
+        waitFor("1 transaction")
+    }
+
+    /** A loan whose account an older version let you delete: the form asks for another one before it saves. */
+    @Test
+    fun loan_payment_asks_for_an_account_when_its_own_was_deleted() = logScreenOnFailure {
+        setUpWithOneFoodTransaction() // 4.955.000 ₫
+        runBlocking {
+            val loan = BankLoan(name = "House", principal = 1_000_000, startEpochDay = 20_000, termMonths = 1, method = RepaymentMethod.EQUAL_PRINCIPAL, firstDueEpochDay = 20_031, accountId = 2)
+            val id = container.db.bankLoanDao().insert(loan)
+            container.db.bankLoanDao().insertRates(listOf(BankLoanRate(loanId = id, fromEpochDay = 20_000, annualRateBp = 0)))
+        }
+        rule.onNodeWithContentDescription("Settings").performClick()
+        click("Bank loans →")
+        waitFor("House")
+        click("House")
+        waitFor("Record payment")
+        click("Record payment")
+        waitFor("The account used before was deleted", substring = true)
+        rule.onNode(hasText("Save") and hasClickAction()).assertIsNotEnabled()
+        click("Main account")
+        rule.onNode(hasText("Save") and hasClickAction()).assertIsEnabled()
+        click("Save")
+        rule.waitUntil(5_000) { runBlocking { container.db.txnDao().getAll().size } == 2 }
+        val balances = runBlocking { container.accountBalances.first() }
+        assertEquals(listOf(3_955_000L), balances.map { it.balance })
+    }
+
+    @Test
+    fun settings_say_when_a_restore_paused_auto_backup() = logScreenOnFailure {
+        setUpWithOneFoodTransaction()
+        runBlocking {
+            container.settingsStore.setBackupUri("content://none/backup")
+            container.settingsStore.setAutoBackup(true)
+        }
+        rule.onNodeWithContentDescription("Settings").performClick()
+        waitFor("Back up automatically")
+        runBlocking { container.restoreBackup(container.backup.snapshot()) }
+        waitFor("This file still has the backup from before the restore", substring = true)
+        rule.onNodeWithText("Back up automatically").assertDoesNotExist()
+        rule.onNodeWithText("Back up now").assertExists()
     }
 
     /** The process can stay alive for days: a repeating transaction that became due is added on return. */

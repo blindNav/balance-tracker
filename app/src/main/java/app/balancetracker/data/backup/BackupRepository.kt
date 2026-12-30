@@ -11,6 +11,7 @@ import app.balancetracker.data.db.AppDatabase
 import app.balancetracker.data.db.MAIN_ACCOUNT_ID
 import app.balancetracker.data.recalculateBalances
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -62,7 +63,17 @@ class BackupRepository(
     }
 
     /** Overwrites [uri] with a fresh backup. Throws if the file can no longer be written. */
-    suspend fun backupTo(uri: Uri): BackupData = mutex.withLock {
+    suspend fun backupTo(uri: Uri): BackupData = mutex.withLock { write(uri) }
+
+    /**
+     * [backupTo] for auto backup: does nothing while [app.balancetracker.data.AppSettings.backupPaused].
+     * Checked under the lock, so a write that was waiting for a restore to finish is dropped too.
+     */
+    suspend fun autoBackupTo(uri: Uri) {
+        mutex.withLock { if (!settings.settings.first().backupPaused) write(uri) }
+    }
+
+    private suspend fun write(uri: Uri): BackupData {
         val data = snapshot()
         val bytes = BackupCodec.encode(data).toByteArray(Charsets.UTF_8)
         withContext(Dispatchers.IO) {
@@ -77,7 +88,7 @@ class BackupRepository(
             out.use { it.write(bytes) }
         }
         settings.setLastBackup(data.exportedAt)
-        data
+        return data
     }
 
     suspend fun read(uri: Uri): BackupData = withContext(Dispatchers.IO) {
@@ -86,29 +97,43 @@ class BackupRepository(
         BackupCodec.decode(text)
     }
 
-    /** Replaces ALL data in the app with [data]. */
-    suspend fun restore(data: BackupData) = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            db.withTransaction {
-                db.recurringDao().deleteAll()
-                db.txnDao().deleteAll()
-                db.bankLoanDao().deleteAllRates()
-                db.bankLoanDao().deleteAll()
-                db.categoryDao().deleteAll()
-                db.personDao().deleteAll()
-                db.accountDao().deleteAll()
-                db.categoryDao().insertAllKeepIds(data.categories)
-                db.personDao().insertAllKeepIds(data.people)
-                db.accountDao().insertAllKeepIds(data.accounts)
-                // a file from before accounts has none: everything belongs to the main account
-                db.accountDao().insertIfMissing(Account(id = MAIN_ACCOUNT_ID, name = ""))
-                db.bankLoanDao().insertAllKeepIds(data.bankLoans)
-                db.bankLoanDao().insertRates(data.bankLoanRates)
-                db.txnDao().insertAll(data.transactions)
-                db.recalculateBalances(BalanceStart(data.initialBalance, data.initialBalanceEpochDay))
-                db.recurringDao().insertAll(data.recurring)
+    /**
+     * Replaces ALL data in the app with [data]; once started it runs to the end. Auto backup is paused
+     * first, so the current backup file keeps what it has. [onReplaced] runs as soon as the old data is
+     * gone (not when the restore failed and nothing changed).
+     */
+    suspend fun restore(data: BackupData, onReplaced: () -> Unit = {}) = withContext(NonCancellable + Dispatchers.IO) {
+        mutex.withLock {
+            val wasPaused = settings.settings.first().backupPaused
+            settings.setBackupPaused(true)
+            try {
+                replaceAll(data)
+            } catch (e: Exception) {
+                settings.setBackupPaused(wasPaused) // rolled back: the file still belongs to this data
+                throw e
             }
+            onReplaced()
+            settings.restore(data.currency, data.initialBalance, data.initialBalanceEpochDay)
         }
-        settings.restore(data.currency, data.initialBalance, data.initialBalanceEpochDay)
+    }
+
+    private suspend fun replaceAll(data: BackupData) = db.withTransaction {
+        db.recurringDao().deleteAll()
+        db.txnDao().deleteAll()
+        db.bankLoanDao().deleteAllRates()
+        db.bankLoanDao().deleteAll()
+        db.categoryDao().deleteAll()
+        db.personDao().deleteAll()
+        db.accountDao().deleteAll()
+        db.categoryDao().insertAllKeepIds(data.categories)
+        db.personDao().insertAllKeepIds(data.people)
+        db.accountDao().insertAllKeepIds(data.accounts)
+        // a file from before accounts has none: everything belongs to the main account
+        db.accountDao().insertIfMissing(Account(id = MAIN_ACCOUNT_ID, name = ""))
+        db.bankLoanDao().insertAllKeepIds(data.bankLoans)
+        db.bankLoanDao().insertRates(data.bankLoanRates)
+        db.txnDao().insertAll(data.transactions)
+        db.recalculateBalances(BalanceStart(data.initialBalance, data.initialBalanceEpochDay))
+        db.recurringDao().insertAll(data.recurring)
     }
 }

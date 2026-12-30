@@ -18,8 +18,10 @@ import app.balancetracker.data.db.RepaymentMethod
 import app.balancetracker.data.db.SearchTotals
 import app.balancetracker.data.db.TxType
 import app.balancetracker.data.db.Txn
+import app.balancetracker.data.db.TxnBalance
 import app.balancetracker.data.db.escapeLike
 import app.balancetracker.data.db.transferTxn
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -28,6 +30,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.ZoneId
+import kotlin.random.Random
 
 /** Real SQLite queries (search, budgets, category usage) on an in-memory database. */
 @RunWith(AndroidJUnit4::class)
@@ -61,8 +65,8 @@ class DaoTest {
         db.txnDao().search(escapeLike(text), digits, type, loans, cat, account, Long.MIN_VALUE, Long.MAX_VALUE, 100).first().map { it.id }
     }
 
-    private fun totals(text: String = "", type: TxType? = null, loans: Boolean = false, account: Long? = null) = runBlocking {
-        db.txnDao().searchTotals(escapeLike(text), "", type, loans, null, account, Long.MIN_VALUE, Long.MAX_VALUE).first()
+    private fun totals(text: String = "", type: TxType? = null, loans: Boolean = false, account: Long? = null, countedFrom: Long = Long.MIN_VALUE) = runBlocking {
+        db.txnDao().searchTotals(escapeLike(text), "", type, loans, null, account, Long.MIN_VALUE, Long.MAX_VALUE, countedFrom).first()
     }
 
     /** People Chi (2) and Bình (5); lent Chi 500k, Chi paid back 200k; borrowed 1M from Bình, paid back 300k. */
@@ -124,6 +128,8 @@ class DaoTest {
         assertEquals(SearchTotals(rowCount = 4, income = 10_000_000, expense = 75_000), totals())
         assertEquals(SearchTotals(rowCount = 2, income = 0, expense = 45_000), totals("food"))
         assertEquals(SearchTotals(rowCount = 0, income = 0, expense = 0), totals("no such note"))
+        // rows before the start date are listed, not counted
+        assertEquals(SearchTotals(rowCount = 4, income = 0, expense = 30_000), totals(countedFrom = 3_000))
     }
 
     @Test
@@ -165,6 +171,7 @@ class DaoTest {
         val loans = BankLoansRepository(db, repo)
         val loan = BankLoan(7, "Car", principal = 100_000, startEpochDay = 0, termMonths = 2,
             method = RepaymentMethod.ANNUITY, firstDueEpochDay = 31)
+        db.accountDao().insertIfMissing(Account(MAIN_ACCOUNT_ID, "")) // the app always has it
         db.bankLoanDao().insert(loan)
         repo.rebuild()
         loans.recordPayment(loan, 1, 2_500, 1, 50_000, 2_000, 500, null)
@@ -175,6 +182,93 @@ class DaoTest {
         assertEquals(9_870_000L, db.txnDao().byId(4)!!.balanceAfter)
         loans.deletePayment(7, 1)
         assertEquals(9_925_000L, db.txnDao().byId(4)!!.balanceAfter)
+    }
+
+    /** Changing only the note keeps each part's row, so a later entry at the same time keeps its balance. */
+    @Test
+    fun editing_a_loan_payment_keeps_its_place_among_rows_of_the_same_time() = runBlocking {
+        val repo = TransactionsRepository(db, flowOf(BalanceStart(0, -1)))
+        val loans = BankLoansRepository(db, repo)
+        val loan = BankLoan(7, "Car", principal = 100_000, startEpochDay = 0, termMonths = 2,
+            method = RepaymentMethod.ANNUITY, firstDueEpochDay = 31)
+        db.accountDao().insertIfMissing(Account(MAIN_ACCOUNT_ID, "")) // the app always has it
+        db.bankLoanDao().insert(loan)
+        suspend fun at9000() = db.txnDao().getBetween(9_000, 9_001).map { Triple(it.id, it.amount, it.balanceAfter) }
+
+        loans.recordPayment(loan, 1, 9_000, 1, 50_000, 2_000, 500, null)
+        repo.save(Txn(amount = 10_000, type = TxType.EXPENSE, timestamp = 9_000, categoryId = 3))
+        val before = at9000()
+        assertEquals(listOf(9_875_000L, 9_873_000L, 9_872_500L, 9_862_500L), before.map { it.third })
+        loans.recordPayment(loan, 1, 9_000, 1, 50_000, 2_000, 500, "paid at the branch")
+        assertEquals(before, at9000())
+        assertEquals("paid at the branch", loans.paymentRows(7, 1).first().note)
+
+        // the fee goes, the other rows stay; then it comes back as a new row
+        loans.recordPayment(loan, 1, 9_000, 1, 50_000, 2_000, 0, null)
+        assertEquals(listOf(before[0].first, before[1].first, before[3].first), at9000().map { it.first })
+        assertEquals(9_863_000L, at9000().last().third)
+        loans.recordPayment(loan, 1, 9_000, 1, 50_000, 2_000, 700, null)
+        assertEquals(before.map { it.first }.filter { it != before[2].first }, at9000().dropLast(1).map { it.first })
+        assertEquals(9_862_300L, at9000().last().third)
+    }
+
+    /** An account a loan pays from is in use before the first payment; one deleted by an older version needs a new choice. */
+    @Test
+    fun a_loan_payment_never_goes_to_a_deleted_account() = runBlocking {
+        db.accountDao().insertAllKeepIds(listOf(Account(MAIN_ACCOUNT_ID, ""), Account(2, "Cash")))
+        val repo = TransactionsRepository(db, flowOf(BalanceStart(0, -1)))
+        val loans = BankLoansRepository(db, repo)
+        val loan = BankLoan(7, "House", principal = 2_000_000, startEpochDay = 0, termMonths = 2,
+            method = RepaymentMethod.EQUAL_PRINCIPAL, firstDueEpochDay = 31, accountId = 2)
+        loans.save(loan.copy(id = 0), listOf(0L to 0), LoanReceived.TO_SELLER) // paid to the seller: no entry
+        val saved = db.bankLoanDao().getAll().single()
+        assertEquals(2L, saved.accountId)
+        assertEquals(1, db.accountDao().usage(2))
+
+        db.accountDao().delete(Account(2, "Cash")) // what 0.10.0 allowed
+        assertEquals(false, loans.recordPayment(saved, 1, 9_000, 2, 1_000_000, 0, 0, null))
+        assertEquals(emptyList<Txn>(), db.txnDao().bankLoanRows(saved.id))
+
+        assertEquals(true, loans.recordPayment(saved, 1, 9_000, MAIN_ACCOUNT_ID, 1_000_000, 0, 0, null))
+        assertEquals(MAIN_ACCOUNT_ID, db.bankLoanDao().byId(saved.id)!!.accountId)
+        val nets = db.txnDao().observeAccountNets(0).first()
+        assertEquals(setOf(MAIN_ACCOUNT_ID), nets.map { it.accountId }.toSet())
+        assertEquals(db.txnDao().observeNetSince(0).first(), nets.sumOf { it.net })
+    }
+
+    /** Continuing from the stored balance gives what adding up every row gives, whatever changes in between. */
+    @Test
+    fun running_balances_always_equal_a_full_recalculation() = runBlocking {
+        db.accountDao().insertAllKeepIds(listOf(Account(MAIN_ACCOUNT_ID, ""), Account(2, "Cash", initialBalance = 1_000)))
+        val dayMs = 86_400_000L
+        val start = MutableStateFlow(BalanceStart(100_000, 2))
+        val repo = TransactionsRepository(db, start)
+        val dao = db.txnDao()
+        val random = Random(7)
+        suspend fun check(step: String) {
+            val rows = dao.rowsFrom(Long.MIN_VALUE)
+            val opening = start.value.initialBalance?.plus(db.accountDao().initialSum())
+            val expected = balanceChanges(rows.map { it.copy(balanceAfter = Long.MIN_VALUE) }, start.value.startMillis(ZoneId.systemDefault()), opening)
+            assertEquals(step, expected.map { it.balanceAfter }, rows.map { it.balanceAfter })
+        }
+        repeat(120) { i ->
+            val rows = dao.getAll()
+            val time = random.nextLong(0, 40) * dayMs / 4 // few distinct times: many ties, some before the start
+            val amount = random.nextLong(1, 1_000)
+            val step = when (random.nextInt(10)) {
+                0, 1, 2 -> "add".also { repo.save(Txn(amount = amount, type = TxType.entries.random(random), timestamp = time, categoryId = null)) }
+                3 -> "transfer".also { repo.save(transferTxn(0, amount, time, 1, 2, null)) }
+                4, 5 -> "edit".also { rows.randomOrNull(random)?.let { repo.save(it.copy(amount = amount, timestamp = time)) } }
+                6 -> "delete".also { rows.randomOrNull(random)?.let { repo.delete(it) } }
+                7 -> "start".also { start.value = BalanceStart(amount, random.nextLong(0, 9)); repo.rebuild() }
+                8 -> "start, then an entry before the rebuild".also {
+                    start.value = BalanceStart(amount, random.nextLong(0, 9))
+                    repo.save(Txn(amount = amount, type = TxType.INCOME, timestamp = time, categoryId = null))
+                }
+                else -> "missing".also { rows.randomOrNull(random)?.let { dao.updateBalances(listOf(TxnBalance(it.id, null))) }; repo.rebuild() }
+            }
+            check("$i $step")
+        }
     }
 
     @Test
@@ -281,6 +375,11 @@ class DaoTest {
         assertEquals(listOf(20L, 4L, 3L, 2L, 1L), search(account = MAIN_ACCOUNT_ID))
         // transfers are rows, not money
         assertEquals(SearchTotals(rowCount = 3, income = 0, expense = 100_000), totals(account = 2))
+        // and not spending, though stored as an expense
+        assertEquals(listOf(21L, 4L, 3L, 2L), search(type = TxType.EXPENSE))
+        assertEquals(listOf(21L), search(type = TxType.EXPENSE, account = 2))
+        assertEquals(emptyList<Long>(), search(type = TxType.EXPENSE, account = 3))
+        assertEquals(listOf(22L, 21L, 20L, 4L, 3L, 2L, 1L), search())
     }
 
     @Test
@@ -315,10 +414,12 @@ class DaoTest {
         assertEquals(listOf(13L, 12L, 11L), search("car"))
         assertEquals(listOf(11L, 12L, 13L), db.txnDao().observeBankLoanRows().first().map { it.id })
 
-        db.txnDao().deleteInstallment(7, 1)
+        val repo = TransactionsRepository(db, flowOf(BalanceStart(0, -1)))
+        repo.replaceLoanRows(7, 1)
         assertEquals(listOf(11L), db.txnDao().bankLoanRows(7).map { it.id })
         // deleting a loan's rates follows the loan (cascade)
-        db.txnDao().deleteBankLoanRows(7)
+        repo.replaceLoanRows(7, null)
+        assertEquals(emptyList<Txn>(), db.txnDao().bankLoanRows(7))
         db.bankLoanDao().delete(db.bankLoanDao().byId(7)!!)
         assertEquals(0, db.bankLoanDao().getAllRates().size)
     }

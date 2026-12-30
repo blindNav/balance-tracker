@@ -2,6 +2,7 @@ package app.balancetracker
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.room.withTransaction
 import app.balancetracker.data.AccountBalance
@@ -19,6 +20,7 @@ import app.balancetracker.data.Today
 import app.balancetracker.data.TransactionsRepository
 import app.balancetracker.data.backup.AutoBackup
 import app.balancetracker.data.backup.BackupCodec
+import app.balancetracker.data.backup.BackupData
 import app.balancetracker.data.backup.BackupRepository
 import app.balancetracker.data.db.Account
 import app.balancetracker.data.db.AppDatabase
@@ -37,6 +39,7 @@ import app.balancetracker.update.UpdateSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +57,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -178,20 +182,39 @@ class AppContainer(private val context: Context) {
         appScope.launch { Reminder.rescheduleIfZoneChanged(context, settingsStore.settings.first()) }
     }
 
+    /** Held while [lastDeleted] and the rows change together: an "Undo" never lands in data restored meanwhile. */
+    private val undoMutex = Mutex()
+
     /** Deletes [txn] and keeps it for [undoDelete]. */
-    suspend fun deleteWithUndo(txn: Txn) {
+    suspend fun deleteWithUndo(txn: Txn) = undoMutex.withLock {
         transactions.delete(txn)
         lastDeleted.value = txn
     }
 
     /** Puts a deleted transaction back, with its old id. Does nothing if it is no longer the last one deleted. */
-    fun undoDelete(txn: Txn) {
-        if (lastDeleted.compareAndSet(txn, null)) appScope.launch(Dispatchers.IO) { transactions.insertAll(listOf(txn)) }
+    fun undoDelete(txn: Txn) = appScope.launch(Dispatchers.IO) {
+        undoMutex.withLock {
+            if (lastDeleted.compareAndSet(txn, null)) transactions.insertAll(listOf(txn))
+        }
     }
 
     /** The "Undo" message for [txn] went away unused. */
     fun forgetDeleted(txn: Txn) {
         lastDeleted.compareAndSet(txn, null)
+    }
+
+    /**
+     * Replaces all data with a backup file's, then adds the repeating transactions that became due
+     * since it was made. A deletion from before the restore can no longer be undone.
+     */
+    suspend fun restoreBackup(data: BackupData) = withContext(NonCancellable + Dispatchers.IO) {
+        undoMutex.withLock { backup.restore(data, onReplaced = { lastDeleted.value = null }) }
+        try {
+            applyRecurringNow()
+        } catch (e: Exception) {
+            // The data is restored; the next time the app opens tries again.
+            Log.w("BalanceApp", "Adding repeating transactions after a restore failed", e)
+        }
     }
 
     /** Manual check (Settings button). */
@@ -238,7 +261,7 @@ class AppContainer(private val context: Context) {
                 .map { }
             merge(tableChanges, settingsChanges)
         },
-        write = { uri -> backup.backupTo(uri.toUri()) },
+        write = { uri -> backup.autoBackupTo(uri.toUri()) },
     )
 
     /** Last auto-backup failure, shown in Settings; null = OK. */

@@ -88,7 +88,9 @@ fun BackupSection(backupControls: Boolean = true, onRestored: () -> Unit = {}) {
                     Text(stringResource(if (s.backupUri == null) R.string.backupui_choose_file else R.string.backupui_change_file))
                 }
             }
-            if (s.backupUri != null) {
+            if (s.backupUri != null && s.backupPaused) {
+                Text(stringResource(R.string.backupui_paused))
+            } else if (s.backupUri != null) {
                 SwitchRow(
                     title = stringResource(R.string.backupui_auto),
                     subtitle = stringResource(R.string.backupui_auto_info),

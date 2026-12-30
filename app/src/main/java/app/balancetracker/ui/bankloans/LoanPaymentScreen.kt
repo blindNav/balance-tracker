@@ -151,8 +151,11 @@ class LoanPaymentViewModel(private val c: AppContainer, private val loanId: Long
             val time = existing.firstOrNull()?.let { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalTime() }
                 ?: if (date == LocalDate.now()) LocalTime.now().withSecond(0).withNano(0) else LocalTime.NOON
             val timestamp = LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli()
-            repo.recordPayment(s.loan, no, timestamp, accountId, principal, interest, fee, note)
-            onDone()
+            if (repo.recordPayment(s.loan, no, timestamp, accountId, principal, interest, fee, note)) {
+                onDone()
+            } else {
+                finishing = false // the account was deleted meanwhile: the form now asks for another one
+            }
         }
     }
 
@@ -184,6 +187,8 @@ fun LoanPaymentScreen(loanId: Long, no: Int, onBack: () -> Unit) {
     var showDate by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val isNew = vm.existing.isEmpty()
+    val accountOk = accounts.any { it.id == vm.accountId }
+    val accountMissing = accounts.isNotEmpty() && !accountOk
 
     Scaffold(
         topBar = {
@@ -220,8 +225,11 @@ fun LoanPaymentScreen(loanId: Long, no: Int, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
             OutlinedButton(onClick = { showDate = true }) { Text(formatDate(LocalDate.ofEpochDay(vm.dateDay))) }
-            if (accounts.size > 1) {
+            if (accounts.size > 1 || accountMissing) {
                 AccountPicker(stringResource(R.string.txn_account), accounts, vm.accountId, onSelect = { vm.accountId = it })
+            }
+            if (accountMissing) {
+                Text(stringResource(R.string.loan_pay_account_missing), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             OutlinedTextField(
                 value = vm.note,
@@ -231,7 +239,7 @@ fun LoanPaymentScreen(loanId: Long, no: Int, onBack: () -> Unit) {
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { vm.save(onBack) }, enabled = vm.total > 0, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { vm.save(onBack) }, enabled = vm.total > 0 && accountOk, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.common_save))
             }
             if (vm.total <= 0) {

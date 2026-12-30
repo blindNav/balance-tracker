@@ -71,7 +71,7 @@ class BackupViewModel(private val c: AppContainer) : ViewModel() {
         val p = _pending.value ?: return@launch
         _pending.value = null
         _busy.value = true
-        runCatching { c.backup.restore(p.data) }
+        runCatching { c.restoreBackup(p.data) }
             .onSuccess {
                 _message.value = UiText.plural(R.plurals.backupui_restored, p.data.transactions.size)
                 onDone()

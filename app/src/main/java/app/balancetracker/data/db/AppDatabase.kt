@@ -17,12 +17,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - v5 (app 0.8.0): accounts, transfers between them ([MIGRATION_4_5]). Every older row belongs to the main account.
  * - v6 (app 0.9.0): bank loans and their rates; transactions name the loan, part and installment ([MIGRATION_5_6]).
  * - v7 (app 0.10.0): running balance on each transaction ([MIGRATION_6_7]).
+ * - v8 (app 0.10.1): what the running balances were worked out from ([MIGRATION_7_8]).
  *
  * Never use fallbackToDestructiveMigration: it would wipe the user's data on update.
  */
 @Database(
-    entities = [Category::class, Txn::class, Recurring::class, Person::class, Account::class, BankLoan::class, BankLoanRate::class],
-    version = 7,
+    entities = [Category::class, Txn::class, Recurring::class, Person::class, Account::class, BankLoan::class, BankLoanRate::class, BalanceState::class],
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -177,5 +178,15 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+/** Starts empty: the first launch after the update recalculates every row once. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `balance_state` (`id` INTEGER NOT NULL, `opening` INTEGER, " +
+                "`startMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
 /** Every migration, oldest first (the app and MigrationTest use the same list). */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
